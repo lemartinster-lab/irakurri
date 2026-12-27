@@ -3,6 +3,8 @@ import type { AiRequest } from "./prompts";
 export const ACCESS_CODE_KEY = "irakurri:ai-code";
 /** Si Claude no empieza a responder en este tiempo, se avisa en vez de esperar sin fin. */
 export const FIRST_BYTE_TIMEOUT_MS = 30_000;
+/** Gramática razona antes de escribir: tarda más en empezar. */
+export const GRAMMAR_TIMEOUT_MS = 90_000;
 
 export class AiError extends Error {
   constructor(
@@ -66,7 +68,7 @@ export async function askAi(
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, FIRST_BYTE_TIMEOUT_MS);
+  }, request.action === "gramatica" ? GRAMMAR_TIMEOUT_MS : FIRST_BYTE_TIMEOUT_MS);
 
   const fail = (err: unknown): never => {
     if (timedOut) throw new AiError(TIMEOUT_MESSAGE, "other");

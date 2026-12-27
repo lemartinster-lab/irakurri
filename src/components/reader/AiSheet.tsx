@@ -265,6 +265,9 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
             </div>
           ) : (
             <div className="whitespace-pre-wrap pb-4 text-[15px] leading-relaxed" aria-live="polite">
+              {status === "loading" && !output && request.action === "gramatica" && (
+                <span className="opacity-60">Analizando la frase. Puede tardar un poco… </span>
+              )}
               {output}
               {status === "loading" && <span className="ml-0.5 inline-block animate-pulse">▍</span>}
             </div>

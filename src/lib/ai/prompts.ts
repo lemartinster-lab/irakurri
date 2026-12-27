@@ -133,6 +133,9 @@ const GRAMMAR_RULES = [
   "No plantees dudas que el fragmento o el título del libro ya resuelven: si una palabra con mayúscula funciona como nombre de persona o de lugar, trátala como nombre propio sin discutirlo.",
   "Distingue los sufijos que coinciden en la forma. En euskera, el -ik de estado o modo (pozik, bakarrik, zutik) no es el partitivo (ez dut dirurik), y la -a final propia de la palabra (amona, neska) no es solo el artículo.",
   "El verbo es solo la forma verbal con su auxiliar: no incluyas en él adverbios ni adjetivos (en «pozik zegoen», el verbo es «zegoen»).",
+  "Cuida los tiempos del euskera: «zegoen» es pasado simple («estaba»), «egon da» es pasado cercano («ha estado») y «egon zen» es pasado lejano («estuvo»). No los confundas ni los mezcles.",
+  "No compares con otros verbos o formas que no estén en el fragmento, salvo en el ejemplo final.",
+  "Escribe solo el resultado definitivo: no muestres dudas sobre qué ejemplo elegir, ni te corrijas, ni comentes estas instrucciones.",
   "Ve al grano: sin introducciones, comentarios sobre lo fácil o parecido del texto ni repeticiones. Explica una sola vez cada palabra que se repita.",
 ].join(" ");
 
@@ -158,9 +161,10 @@ export function buildPrompt(req: AiRequest): BuiltPrompt {
           "1. Sentido: qué dice la frase, con una traducción al español.\n" +
           "2. Palabra por palabra: una línea con guion por palabra, con la forma del texto, su forma de diccionario más las terminaciones o casos, y su significado. Si hay más de 25 palabras, elige las que más ayudan a entender.\n" +
           "3. Verbos: cada forma conjugada con su infinitivo, tiempo y personas. En euskera, indica nor, nori y nork cuando correspondan.\n" +
-          "4. Para recordar: una sola regla útil del fragmento y otro ejemplo sencillo con su traducción al español. El ejemplo debe aplicar exactamente esa regla, con la misma construcción y el mismo sufijo; compruébalo antes de escribirlo.\n" +
+          "4. Para recordar: una sola regla útil del fragmento y otro ejemplo sencillo con su traducción al español. Pon un único ejemplo, que aplique esa misma regla con la misma construcción y el mismo sufijo.\n" +
           "Máximo 400 palabras.",
-        maxTokens: 3500,
+        // Incluye lo que Claude razona antes de responder (ver modelOptions)
+        maxTokens: 10000,
       };
     case "explicar":
       return {
@@ -206,10 +210,14 @@ export function buildPrompt(req: AiRequest): BuiltPrompt {
  * podía llegar vacía. Para traducir, explicar o resumir no hace falta: se pide el
  * nivel mínimo ("between_tools", que sin herramientas equivale a no razonar).
  * En Sonnet 5.5 "disabled" no está permitido (error 400).
+ *
+ * La gramática es la excepción: sin razonar confundía tiempos verbales y se corregía a mitad
+ * de la respuesta. Ahí sí razona, con esfuerzo medio y un max_tokens holgado.
  */
-export function modelOptions(model: string): Record<string, unknown> {
-  if (model.startsWith("claude-sonnet-5-5")) return { thinking: { type: "between_tools" } };
-  return {};
+export function modelOptions(model: string, action?: AiAction): Record<string, unknown> {
+  if (!model.startsWith("claude-sonnet-5-5")) return {};
+  if (action === "gramatica") return { thinking: { type: "adaptive" }, output_config: { effort: "medium" } };
+  return { thinking: { type: "between_tools" } };
 }
 
 /**

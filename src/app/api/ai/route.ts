@@ -2,7 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { buildPrompt, createSseTextParser, modelOptions, validateAiRequest } from "@/lib/ai/prompts";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// Gramática razona antes de responder y puede pasar del minuto
+export const maxDuration = 120;
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const DEFAULT_MODEL = "claude-sonnet-5-5";
@@ -76,7 +77,7 @@ export async function POST(req: Request): Promise<Response> {
       },
       body: JSON.stringify({
         model,
-        ...modelOptions(model),
+        ...modelOptions(model, validation.value.action),
         max_tokens: maxTokens,
         system,
         messages: [{ role: "user", content: user }],
