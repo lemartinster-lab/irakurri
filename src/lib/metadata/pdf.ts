@@ -15,15 +15,20 @@ export function loadPdfjs() {
   return pdfjsPromise;
 }
 
+/** Abre un PDF indicando dónde están los descodificadores de imágenes y los perfiles de color. */
+export async function openPdf(file: Blob) {
+  const pdfjs = await loadPdfjs();
+  const assets = new URL("/pdfjs/", window.location.origin).toString();
+  return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), wasmUrl: assets, iccUrl: assets });
+}
+
 interface PdfInfo {
   Title?: string;
   Author?: string;
 }
 
 export async function extractPdfMetadata(file: Blob): Promise<ExtractedMetadata> {
-  const pdfjs = await loadPdfjs();
-  const data = new Uint8Array(await file.arrayBuffer());
-  const loadingTask = pdfjs.getDocument({ data });
+  const loadingTask = await openPdf(file);
   const doc = await loadingTask.promise;
 
   try {

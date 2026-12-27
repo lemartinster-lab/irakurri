@@ -12,7 +12,7 @@ afterEach(async () => {
   await database.delete();
 });
 
-const fakeFile = (name: string, type = "") => new File(["contenido"], name, { type });
+const fakeFile = (name: string, type = "") => new File([`contenido de ${name}`], name, { type });
 
 describe("importFiles", () => {
   it("guarda libros con los metadatos extraídos", async () => {
@@ -57,6 +57,30 @@ describe("importFiles", () => {
     expect(imported).toEqual([]);
     expect(rejected[0].name).toBe("foto.jpg");
     expect(extractors.pdf).not.toHaveBeenCalled();
+  });
+});
+
+describe("archivos repetidos", () => {
+  const extractors = (): Extractors => ({ pdf: vi.fn().mockResolvedValue({}), epub: vi.fn().mockResolvedValue({}) });
+
+  it("no duplica el mismo archivo, aunque cambie de nombre", async () => {
+    const first = await importFiles([new File(["igual"], "a.pdf")], { database, extractors: extractors() });
+    const second = await importFiles([new File(["igual"], "copia.pdf")], { database, extractors: extractors() });
+    expect(second.imported).toEqual([]);
+    expect(second.existing.map((b) => b.id)).toEqual([first.imported[0].id]);
+    expect(await listBooks(database)).toHaveLength(1);
+  });
+
+  it("detecta repetidos dentro de la misma tanda", async () => {
+    const files = [new File(["igual"], "a.epub"), new File(["igual"], "a (1).epub")];
+    const { imported, existing } = await importFiles(files, { database, extractors: extractors() });
+    expect([imported.length, existing.length]).toEqual([1, 1]);
+  });
+
+  it("no confunde archivos distintos del mismo tamaño", async () => {
+    const files = [new File(["libro1"], "x.pdf"), new File(["libro2"], "x.pdf")];
+    const { imported, existing } = await importFiles(files, { database, extractors: extractors() });
+    expect([imported.length, existing.length]).toEqual([2, 0]);
   });
 });
 

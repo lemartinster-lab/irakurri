@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { db, deleteBook, sortBooks } from "@/lib/db";
 import { formatSize } from "@/lib/format";
 import { importFiles } from "@/lib/import";
+import { applyPendingPositions } from "@/lib/reader/pendingPosition";
 import { APP_VERSION } from "@/lib/version";
 import { isStandalone, onLaunchFiles, requestPersistentStorage, type BeforeInstallPromptEvent } from "@/lib/pwa";
 import type { Book } from "@/lib/types";
@@ -19,7 +20,7 @@ export function Library() {
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
-  const handleFiles = useCallback(async (list: FileList | File[] | null) => {
+  const handleFiles = useCallback(async (list: FileList | File[] | null, openAfter = false) => {
     const files = list ? Array.from(list) : [];
     if (files.length === 0) return;
     setBusy(true);
@@ -27,9 +28,15 @@ export function Library() {
     try {
       // Proteger la biblioteca frente a limpiezas automáticas del navegador
       void requestPersistentStorage();
-      const { imported, rejected } = await importFiles(files);
+      const { imported, existing, rejected } = await importFiles(files);
+      const ready = [...imported, ...existing];
+      if (openAfter && files.length === 1 && ready.length === 1) {
+        window.location.assign(`/leer?id=${ready[0].id}`);
+        return;
+      }
       const parts: string[] = [];
       if (imported.length) parts.push(`${imported.length} libro(s) añadido(s)`);
+      if (existing.length) parts.push(`Ya en la biblioteca: ${existing.map((b) => `«${b.title}»`).join(", ")}`);
       if (rejected.length) parts.push(rejected.map((r) => `${r.name}: ${r.reason}`).join(" · "));
       setMessage(parts.join(". "));
     } finally {
@@ -37,6 +44,9 @@ export function Library() {
       if (inputRef.current) inputRef.current.value = "";
     }
   }, []);
+
+  // Recuperar la última página si se salió del libro antes de que terminara de guardarse
+  useEffect(() => void applyPendingPositions(), []);
 
   // Ofrecer "Instalar" cuando el navegador lo permite, y abrir archivos con "Abrir con… Irakurri"
   useEffect(() => {
@@ -47,7 +57,7 @@ export function Library() {
     const onInstalled = () => setInstallPrompt(null);
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
-    onLaunchFiles((files) => void handleFiles(files));
+    onLaunchFiles((files) => void handleFiles(files, true));
     return () => {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);

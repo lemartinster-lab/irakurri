@@ -1,10 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { existsSync, readdirSync } from "node:fs";
 import withSerwistInit from "@serwist/next";
 import type { NextConfig } from "next";
 
 // Las páginas (biblioteca y lector) se precargan con una revisión nueva en cada despliegue,
 // para que el móvil descargue la versión actualizada cuando haya conexión.
 const revision = process.env.VERCEL_GIT_COMMIT_SHA ?? randomUUID();
+
+// Descodificadores de pdf.js (ver scripts/copiar-pdfjs.mjs): se precargan para que los PDF
+// escaneados también se vean sin conexión.
+const pdfjsFiles = existsSync("public/pdfjs") ? readdirSync("public/pdfjs") : [];
 
 const withSerwist = withSerwistInit({
   swSrc: "src/app/sw.ts",
@@ -19,6 +24,7 @@ const withSerwist = withSerwistInit({
     { url: "/", revision },
     { url: "/leer", revision },
     { url: "/manifest.webmanifest", revision },
+    ...pdfjsFiles.map((name) => ({ url: `/pdfjs/${name}`, revision })),
   ],
 });
 

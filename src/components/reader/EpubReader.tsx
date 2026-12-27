@@ -2,9 +2,9 @@
 
 import type { Contents, Book as EpubBook, EpubCFI, Location, Rendition } from "epubjs";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MAX_SECTION_CHARS } from "@/lib/ai/prompts";
+import { prepareSection } from "@/lib/ai/prompts";
 import { addAnnotation, HIGHLIGHT_COLORS, toggleBookmark, type NewAnnotation } from "@/lib/annotations";
-import { markOpened, saveEpubLocations, saveProgress, updateBookInfo } from "@/lib/db";
+import { markOpened, saveEpubLocations, updateBookInfo } from "@/lib/db";
 import {
   chapterLabel,
   clampFontSize,
@@ -22,6 +22,7 @@ import {
   type FlatTocItem,
 } from "@/lib/reader/epubSettings";
 import { detectSwipe } from "@/lib/reader/pdfNav";
+import { commitPosition, recordPosition } from "@/lib/reader/pendingPosition";
 import type { Annotation, Book, HighlightColor } from "@/lib/types";
 import { APP_VERSION } from "@/lib/version";
 import {
@@ -112,9 +113,11 @@ export function EpubReader({
   const prev = useCallback(() => void renditionRef.current?.prev(), []);
 
   const scheduleSave = useCallback(() => {
+    // Se anota al instante, por si se sale antes de que termine el guardado normal
+    if (lastCfi.current) recordPosition(book.id, lastProgress.current, lastCfi.current);
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      if (lastCfi.current) void saveProgress(book.id, lastProgress.current, lastCfi.current);
+      if (lastCfi.current) void commitPosition(book.id, lastProgress.current, lastCfi.current);
     }, 500);
   }, [book.id]);
 
@@ -261,7 +264,7 @@ export function EpubReader({
       window.removeEventListener("keydown", onKey);
       clearTimeout(saveTimer.current);
       // Guardar la última posición al salir
-      if (lastCfi.current) void saveProgress(book.id, lastProgress.current, lastCfi.current);
+      if (lastCfi.current) void commitPosition(book.id, lastProgress.current, lastCfi.current);
       epubRef.current?.destroy();
       epubRef.current = null;
       renditionRef.current = null;
@@ -362,14 +365,15 @@ export function EpubReader({
     // getContents devuelve en realidad una lista (los tipos de epub.js no lo reflejan)
     const all = [rendition.getContents()].flat() as unknown as Contents[];
     const current = all.find((c) => c.sectionIndex === sectionIndexRef.current) ?? all[0];
-    const text = (current?.document.body?.innerText || current?.document.body?.textContent || "").trim();
+    const { text, notice } = prepareSection(current?.document.body?.innerText || current?.document.body?.textContent || "");
     if (!text) {
       window.alert("Este capítulo no tiene texto que resumir.");
       return;
     }
     setAi({
-      request: { action: "resumir-seccion", text: text.slice(0, MAX_SECTION_CHARS), title: book.title, author: book.author },
+      request: { action: "resumir-seccion", text, title: book.title, author: book.author },
       heading: chapter ? `Resumen: ${chapter}` : "Resumen del capítulo",
+      notice,
     });
   };
 
@@ -496,6 +500,7 @@ export function EpubReader({
         <AiSheet
           request={ai.request}
           heading={ai.heading}
+          notice={ai.notice}
           palette={palette}
           onClose={() => setAi(null)}
           onSaveNote={

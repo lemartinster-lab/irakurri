@@ -26,6 +26,7 @@ src/app/            páginas: biblioteca (/) y lector (/leer/[id])
 src/components/     Library, BookCard
 src/lib/db.ts       base de datos local y operaciones
 src/lib/import.ts   importación de archivos
+scripts/            copia los descodificadores de pdf.js a public/pdfjs
 src/lib/metadata/   extracción de título, autor y portada (PDF/EPUB)
 tests/              tests unitarios
 ```

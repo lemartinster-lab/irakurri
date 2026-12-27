@@ -7,6 +7,8 @@ export type Extractors = Record<BookFormat, Extractor>;
 
 export interface ImportResult {
   imported: Book[];
+  /** Libros que ya estaban en la biblioteca (mismo archivo): no se añaden otra vez */
+  existing: Book[];
   rejected: { name: string; reason: string }[];
 }
 
@@ -25,6 +27,32 @@ function newId(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** ¿Los dos archivos tienen exactamente el mismo contenido? Ante la duda, no. */
+async function sameContent(a: Blob, b: Blob): Promise<boolean> {
+  try {
+    const [x, y] = (await Promise.all([a.arrayBuffer(), b.arrayBuffer()])).map((buf) => new Uint8Array(buf));
+    return x.length === y.length && x.every((byte, i) => byte === y[i]);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Busca el mismo archivo en la biblioteca aunque se haya cambiado de nombre.
+ * Solo compara el contenido de los libros que coinciden en formato y tamaño.
+ */
+async function findExisting(file: File, format: BookFormat, database: IrakurriDB): Promise<Book | undefined> {
+  const candidates = await database.books
+    .where("format")
+    .equals(format)
+    .filter((b) => b.size === file.size)
+    .toArray();
+  for (const book of candidates) {
+    if (await sameContent(file, book.file)) return book;
+  }
+  return undefined;
+}
+
 /**
  * Importa uno o varios archivos a la biblioteca.
  * Si la extracción de metadatos falla, el libro se guarda igualmente
@@ -35,13 +63,19 @@ export async function importFiles(
   options: { database?: IrakurriDB; extractors?: Extractors } = {},
 ): Promise<ImportResult> {
   const database = options.database ?? defaultDb;
-  const result: ImportResult = { imported: [], rejected: [] };
+  const result: ImportResult = { imported: [], existing: [], rejected: [] };
   let extractors = options.extractors;
 
   for (const file of files) {
     const format = detectFormat(file);
     if (!format) {
       result.rejected.push({ name: file.name, reason: "Formato no compatible (solo PDF y EPUB)" });
+      continue;
+    }
+
+    const existing = await findExisting(file, format, database);
+    if (existing) {
+      result.existing.push(existing);
       continue;
     }
 
