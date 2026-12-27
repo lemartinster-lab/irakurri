@@ -19,7 +19,7 @@
     "dexie-react-hooks": "^4.4.0",
     "epubjs": "^0.3.93",
     "jszip": "^3.10.2",
-    "next": "15.5.29",
+    "next": "15.5.31",
     "pdfjs-dist": "^6.5.438",
     "react": "19.1.0",
     "react-dom": "19.1.0",
@@ -33,11 +33,22 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "15.5.29",
+    "eslint-config-next": "15.5.31",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "epubjs": {
+      "@xmldom/xmldom": "^0.8.15"
+    },
+    "next": {
+      "postcss": "^8.5.35"
+    },
+    "@serwist/next": {
+      "semver": "^7.8.6"
+    }
   }
 }
