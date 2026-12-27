@@ -92,12 +92,12 @@ describe("gramática e idioma de respuesta", () => {
     const { system, user } = buildPrompt(req);
     for (const part of ["Sentido", "Palabra por palabra", "Verbos", "Para recordar"]) expect(user).toContain(part);
     expect(system).toContain("no estás seguro");
-    expect(user).toContain("aplicar exactamente esa regla");
+    expect(user).toContain("Pon un único ejemplo");
   });
 
   it("corrige los fallos vistos en respuestas reales, solo en gramática", () => {
     const { system } = buildPrompt(req);
-    for (const rule of ["nombre propio sin discutirlo", "no es el partitivo", "el verbo es «zegoen»", "Ve al grano"]) {
+    for (const rule of ["nombre propio sin discutirlo", "no es el partitivo", "el verbo es «zegoen»", "«egon da» es pasado cercano", "solo el resultado definitivo", "Ve al grano"]) {
       expect(system).toContain(rule);
       expect(buildPrompt({ action: "explicar", text: "x" }).system).not.toContain(rule);
     }
@@ -108,6 +108,36 @@ describe("modelOptions", () => {
   it("pide el razonamiento mínimo a Sonnet 5.5 y no toca otros modelos", () => {
     expect(modelOptions("claude-sonnet-5-5")).toEqual({ thinking: { type: "between_tools" } });
     expect(modelOptions("claude-haiku-5-5")).toEqual({});
+  });
+});
+
+describe("razonamiento por acción", () => {
+  it("razona en gramática, con margen de sobra, y no en las demás acciones", () => {
+    expect(modelOptions("claude-sonnet-5-5", "gramatica")).toEqual({ thinking: { type: "adaptive" }, output_config: { effort: "medium" } });
+    expect(buildPrompt({ action: "gramatica", text: "x" }).maxTokens).toBeGreaterThanOrEqual(8000);
+    for (const action of ["explicar", "traducir", "resumir", "resumir-seccion"] as const) {
+      expect(modelOptions("claude-sonnet-5-5", action)).toEqual({ thinking: { type: "between_tools" } });
+    }
+    expect(modelOptions("claude-haiku-5-5", "gramatica")).toEqual({});
+  });
+
+  it("la ruta envía a Claude el razonamiento que corresponde", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+    vi.stubEnv("IRAKURRI_ACCESS_CODE", "");
+    vi.stubEnv("AI_MODEL", "");
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Response('data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"mmm"}}\n\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"ok"}}\n\n');
+    });
+    const call = (action: string) =>
+      POST(new Request("http://x/api/ai", { method: "POST", body: JSON.stringify({ action, text: "kaixo" }) })).then((r) => r.text());
+    expect(await call("gramatica")).toBe("ok");
+    expect(await call("explicar")).toBe("ok");
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    expect(sent.map((s) => (s.thinking as { type: string }).type)).toEqual(["adaptive", "between_tools"]);
+    expect(sent[0].max_tokens).toBe(10000);
   });
 });
 
