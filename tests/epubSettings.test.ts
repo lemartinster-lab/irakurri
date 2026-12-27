@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alignMark,
   buildThemeRules,
   chapterLabel,
   clampFontSize,
@@ -25,11 +26,41 @@ describe("parseSettings", () => {
 
   it("conserva los campos válidos y corrige los inválidos uno a uno", () => {
     const s = parseSettings(JSON.stringify({ theme: "sepia", font: "comic", fontSize: 135, lineHeight: 9 }));
-    expect(s).toEqual({ theme: "sepia", font: "serif", fontSize: 140, lineHeight: 1.5 });
+    expect(s).toEqual({ theme: "sepia", font: "serif", fontSize: 140, lineHeight: 1.5, align: "izquierda" });
   });
 
   it("no acepta propiedades heredadas como tema", () => {
     expect(parseSettings(JSON.stringify({ theme: "toString" })).theme).toBe("claro");
+  });
+});
+
+describe("alineación", () => {
+  it("empieza a la izquierda, también con ajustes guardados antes de existir esta opción", () => {
+    expect(parseSettings(JSON.stringify({ theme: "oscuro", fontSize: 200 })).align).toBe("izquierda");
+    expect(parseSettings(JSON.stringify({ align: "justificado" })).align).toBe("justificado");
+    expect(parseSettings(JSON.stringify({ align: "centro" })).align).toBe("izquierda");
+  });
+
+  it("controla el texto corriente y respeta lo centrado o a la derecha", () => {
+    expect(alignMark("p", "justify")).toBe("texto");
+    expect(alignMark("P", "start")).toBe("texto");
+    expect(alignMark("div", "justify")).toBe("texto");
+    expect(alignMark("h2", "justify")).toBe("titulo");
+    expect(alignMark("div", "start")).toBeNull();
+    for (const tag of ["p", "h1", "div"]) {
+      expect(alignMark(tag, "center")).toBeNull();
+      expect(alignMark(tag, "right")).toBeNull();
+    }
+  });
+
+  it("aplica la alineación elegida, sin justificar nunca los títulos", () => {
+    const texto = '[data-irk-align="texto"]';
+    const titulo = '[data-irk-align="titulo"]';
+    const izquierda = buildThemeRules(DEFAULT_EPUB_SETTINGS);
+    const justificado = buildThemeRules({ ...DEFAULT_EPUB_SETTINGS, align: "justificado" });
+    expect(izquierda[texto]["text-align"]).toBe("start !important");
+    expect(justificado[texto]["text-align"]).toBe("justify !important");
+    expect(justificado[titulo]["text-align"]).toBe("start !important");
   });
 });
 
