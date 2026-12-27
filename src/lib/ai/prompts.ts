@@ -27,6 +27,24 @@ export interface AiRequest {
 export const MAX_SELECTION_CHARS = 6000;
 export const MAX_SECTION_CHARS = 60000;
 
+/**
+ * Prepara un capítulo o página para resumirlo. Si no cabe, corta en un final de párrafo o de
+ * palabra y devuelve un aviso, para no presentar un resumen parcial como si fuera completo.
+ */
+export function prepareSection(raw: string, max = MAX_SECTION_CHARS): { text: string; notice?: string } {
+  const full = raw.trim();
+  if (full.length <= max) return { text: full };
+  let text = full.slice(0, max);
+  const cut = [text.lastIndexOf("\n"), text.lastIndexOf(" ")].find((i) => i > max * 0.9);
+  if (cut !== undefined) text = text.slice(0, cut);
+  text = text.trimEnd();
+  const percent = Math.max(1, Math.floor((text.length / full.length) * 100));
+  return {
+    text,
+    notice: `El texto es muy largo: este resumen cubre solo el primer ${percent} %. Para el resto, selecciona fragmentos y resúmelos por separado.`,
+  };
+}
+
 export type Validation = { ok: true; value: AiRequest } | { ok: false; error: string };
 
 function shortString(v: unknown, max = 200): string | undefined {

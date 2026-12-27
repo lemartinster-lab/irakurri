@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "pdfjs": "node scripts/copiar-pdfjs.mjs",
+    "predev": "npm run pdfjs",
     "dev": "next dev",
+    "prebuild": "npm run pdfjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

@@ -2,7 +2,7 @@
 
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask, TextLayer } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MAX_SECTION_CHARS } from "@/lib/ai/prompts";
+import { prepareSection } from "@/lib/ai/prompts";
 import {
   addAnnotation,
   HIGHLIGHT_COLORS,
@@ -11,8 +11,8 @@ import {
   toggleBookmark,
   type NewAnnotation,
 } from "@/lib/annotations";
-import { markOpened, saveProgress, updateBookInfo } from "@/lib/db";
-import { loadPdfjs } from "@/lib/metadata/pdf";
+import { markOpened, updateBookInfo } from "@/lib/db";
+import { loadPdfjs, openPdf } from "@/lib/metadata/pdf";
 import {
   clampPage,
   DEFAULT_ZOOM,
@@ -23,6 +23,7 @@ import {
   zoomIn,
   zoomOut,
 } from "@/lib/reader/pdfNav";
+import { commitPosition, recordPosition } from "@/lib/reader/pendingPosition";
 import type { Annotation, Book, HighlightColor } from "@/lib/types";
 import {
   AnnotationEditor,
@@ -43,6 +44,7 @@ import { PDF_THEME_KEY, pdfPageStyle, readPdfTheme, type PdfTheme } from "@/lib/
 export interface AiState {
   request: AiSheetProps["request"];
   heading?: string;
+  notice?: string;
   selection?: Omit<NewAnnotation, "kind">;
 }
 
@@ -136,9 +138,9 @@ export function PdfReader({
     void markOpened(book.id);
 
     (async () => {
-      const pdfjs = await loadPdfjs();
-      const data = new Uint8Array(await book.file.arrayBuffer());
-      task = pdfjs.getDocument({ data });
+      task = await openPdf(book.file);
+      // Se cerró el libro mientras se preparaba: la limpieza ya pasó y no conocía la tarea
+      if (cancelled) return void task.destroy();
       const loaded = await task.promise;
       if (cancelled) return;
       setDoc(loaded);
@@ -232,11 +234,14 @@ export function PdfReader({
     window.getSelection()?.removeAllRanges();
   }, [page]);
 
-  // 4. Guardar la posición (con un pequeño retardo para no escribir en cada salto rápido)
+  // 4. Guardar la posición: se anota al instante (por si se sale enseguida) y pasa a la base
+  //    de datos con un pequeño retardo, para no escribir en cada salto rápido
   useEffect(() => {
     if (!numPages) return;
+    const progress = pageProgress(page, numPages);
+    recordPosition(book.id, progress, String(page));
     const t = setTimeout(() => {
-      void saveProgress(book.id, pageProgress(page, numPages), String(page));
+      void commitPosition(book.id, progress, String(page));
     }, 400);
     return () => clearTimeout(t);
   }, [book.id, page, numPages]);
@@ -298,17 +303,18 @@ export function PdfReader({
     if (!doc) return;
     setPanel(null);
     const content = await (await doc.getPage(page)).getTextContent();
-    const text = content.items
+    const raw = content.items
       .map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : " ") : ""))
-      .join("")
-      .trim();
+      .join("");
+    const { text, notice } = prepareSection(raw);
     if (!text) {
       window.alert("Esta página no contiene texto (puede ser una imagen escaneada).");
       return;
     }
     setAi({
-      request: { action: "resumir-seccion", text: text.slice(0, MAX_SECTION_CHARS), title: book.title, author: book.author },
+      request: { action: "resumir-seccion", text, title: book.title, author: book.author },
       heading: `Resumen de la página ${page}`,
+      notice,
     });
   };
 
@@ -519,6 +525,7 @@ export function PdfReader({
         <AiSheet
           request={ai.request}
           heading={ai.heading}
+          notice={ai.notice}
           palette={palette}
           onClose={() => setAi(null)}
           onSaveNote={

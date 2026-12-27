@@ -45,3 +45,6 @@ next-env.d.ts
 public/sw.js
 public/sw.js.map
 public/swe-worker-*.js
+
+# descodificadores de pdf.js, copiados por scripts/copiar-pdfjs.mjs
+public/pdfjs/

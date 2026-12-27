@@ -28,6 +28,8 @@ export interface AiSheetProps {
   request: Omit<AiRequest, "lang">;
   /** Título a mostrar (p. ej. "Resumen del capítulo") */
   heading?: string;
+  /** Aviso sobre el alcance de la respuesta (p. ej. capítulo demasiado largo) */
+  notice?: string;
   palette: ReaderPalette;
   onClose: () => void;
   /** Si se indica, aparece "Guardar como nota" (subraya la selección con el resultado) */
@@ -36,7 +38,7 @@ export interface AiSheetProps {
 
 type Status = "loading" | "done" | "error" | "needs-code";
 
-export function AiSheet({ request, heading, palette, onClose, onSaveNote }: AiSheetProps) {
+export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote }: AiSheetProps) {
   const [lang, setLang] = useState<LangCode>(readLang);
   const [output, setOutput] = useState("");
   const [status, setStatus] = useState<Status>("loading");
@@ -136,6 +138,12 @@ export function AiSheet({ request, heading, palette, onClose, onSaveNote }: AiSh
             <blockquote className="mb-4 border-l-4 pl-3 font-serif text-sm italic opacity-70" style={{ borderColor: palette.accent }}>
               {excerpt(request.text, 240)}
             </blockquote>
+          )}
+
+          {notice && (
+            <p role="note" className="mb-4 rounded-lg border-l-4 bg-black/5 px-3 py-2 text-sm" style={{ borderColor: palette.accent }}>
+              {notice}
+            </p>
           )}
 
           {status === "needs-code" ? (

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { db } from "@/lib/db";
+import { applyPendingPositions } from "@/lib/reader/pendingPosition";
 import type { Book } from "@/lib/types";
 
 // pdf.js solo funciona en el navegador
@@ -26,7 +27,9 @@ export function ReaderView() {
 
   useEffect(() => {
     let active = true;
-    db.books.get(id).then((b) => active && setBook(b ?? null));
+    applyPendingPositions()
+      .then(() => db.books.get(id))
+      .then((b) => active && setBook(b ?? null));
     return () => {
       active = false;
     };
