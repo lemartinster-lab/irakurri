@@ -39,6 +39,7 @@ import {
   type SelectionAiAction,
 } from "./annotations";
 import { AiSheet } from "./AiSheet";
+import { RainButton } from "./RainButton";
 import { ReaderTitle } from "./ReaderTitle";
 import type { AiState } from "./PdfReader";
 
@@ -425,6 +426,7 @@ export function EpubReader({
           ←
         </a>
         <ReaderTitle title={book.title} author={book.author} subtitle={chapter} palette={palette} onEdit={editInfo} />
+        <RainButton className={btn} activeColor={colors.link} />
         <button
           type="button"
           className={btn}

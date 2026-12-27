@@ -36,6 +36,7 @@ import {
   type SelectionAiAction,
 } from "./annotations";
 import { AiSheet, type AiSheetProps } from "./AiSheet";
+import { RainButton } from "./RainButton";
 import { ReaderTitle } from "./ReaderTitle";
 import { THEME_COLORS } from "@/lib/reader/epubSettings";
 import { PDF_THEME_KEY, pdfPageStyle, readPdfTheme, type PdfTheme } from "@/lib/reader/pdfTheme";
@@ -368,6 +369,7 @@ export function PdfReader({
           subtitle={numPages ? `Página ${page} de ${numPages}` : undefined}
           palette={palette}
         />
+        <RainButton className={btn} activeColor="var(--accent)" />
         <button
           type="button"
           className={btn}
