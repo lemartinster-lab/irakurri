@@ -4,6 +4,7 @@ import {
 } from "@/lib/backup/backup";
 import { createZip, openZip } from "@/lib/backup/zip";
 import { IrakurriDB } from "@/lib/db";
+import { savePosition, withPosition } from "@/lib/reader/position";
 import type { Annotation, Book } from "@/lib/types";
 import { memoryStorage } from "./memoryStorage";
 
@@ -51,6 +52,13 @@ describe("copia de seguridad", () => {
     expect(target.getItem("irakurri:ai-answer-lang")).toBe("eu-erraza");
   });
 
+  it("incluye la última página leída, aunque no esté en la ficha del libro", async () => {
+    await a.books.add(book("1", "uno", { location: "2", progress: 0.1, lastOpenedAt: 10 }));
+    savePosition("1", 0.8, "8", 500, storage);
+    const { manifest } = await openBackup(await createBackup({ database: a, storage }));
+    expect(manifest.books[0]).toMatchObject({ location: "8", progress: 0.8, lastOpenedAt: 500 });
+  });
+
   it("restaurar dos veces no duplica nada", async () => {
     await a.books.add(book("1", "uno"));
     await a.annotations.add(note("n1", "1"));
@@ -85,7 +93,7 @@ describe("copia de seguridad", () => {
     from.setItem("irakurri:pdf-theme", "sepia");
     storage.setItem("irakurri:pdf-theme", "oscuro");
     await restoreBackup(await copy(a, from), { database: b, storage });
-    expect((await b.books.toArray()).map((x) => x.location)).toEqual(["9", "8", undefined]);
+    expect((await b.books.toArray()).map((x) => withPosition(x, storage).location)).toEqual(["9", "8", undefined]);
     expect((await b.annotations.get("n1"))!.note).toBe("local");
     expect(storage.getItem("irakurri:pdf-theme")).toBe("oscuro");
   });

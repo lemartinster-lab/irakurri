@@ -4,7 +4,7 @@ import type { Contents, Book as EpubBook, EpubCFI, Location, Rendition } from "e
 import { useCallback, useEffect, useRef, useState } from "react";
 import { prepareSection } from "@/lib/ai/prompts";
 import { addAnnotation, HIGHLIGHT_COLORS, toggleBookmark, type NewAnnotation } from "@/lib/annotations";
-import { markOpened, saveEpubLocations, updateBookInfo } from "@/lib/db";
+import { updateBookInfo } from "@/lib/db";
 import {
   ALIGN_LABELS,
   chapterLabel,
@@ -25,7 +25,8 @@ import {
   type FlatTocItem,
 } from "@/lib/reader/epubSettings";
 import { detectSwipe } from "@/lib/reader/pdfNav";
-import { commitPosition, recordPosition } from "@/lib/reader/pendingPosition";
+import { loadEpubMap, saveEpubMap } from "@/lib/reader/epubMaps";
+import { savePosition } from "@/lib/reader/position";
 import type { Annotation, Book, HighlightColor } from "@/lib/types";
 import { APP_VERSION } from "@/lib/version";
 import {
@@ -87,7 +88,6 @@ export function EpubReader({
   const locationsReadyRef = useRef(false);
   const lastCfi = useRef<string | undefined>(book.location);
   const lastProgress = useRef(book.progress);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   // El lector se carga solo en el navegador (ssr: false), así que localStorage existe
@@ -119,13 +119,8 @@ export function EpubReader({
   const next = useCallback(() => void renditionRef.current?.next(), []);
   const prev = useCallback(() => void renditionRef.current?.prev(), []);
 
-  const scheduleSave = useCallback(() => {
-    // Se anota al instante, por si se sale antes de que termine el guardado normal
-    if (lastCfi.current) recordPosition(book.id, lastProgress.current, lastCfi.current);
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      if (lastCfi.current) void commitPosition(book.id, lastProgress.current, lastCfi.current);
-    }, 500);
+  const keepPosition = useCallback(() => {
+    if (lastCfi.current) savePosition(book.id, lastProgress.current, lastCfi.current);
   }, [book.id]);
 
   // Toque en una zona de la pantalla (x en coordenadas de la ventana principal)
@@ -145,7 +140,6 @@ export function EpubReader({
   // 1. Abrir el libro y crear la vista paginada
   useEffect(() => {
     let cancelled = false;
-    void markOpened(book.id);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
@@ -183,7 +177,7 @@ export function EpubReader({
           lastProgress.current = p;
           setPercent(p);
         }
-        scheduleSave();
+        keepPosition();
       });
 
       // Selección de texto para subrayar
@@ -254,18 +248,21 @@ export function EpubReader({
       setReady(true);
 
       // 2. Posiciones para el porcentaje y la barra (se guardan para no recalcular)
-      if (book.epubLocations) {
-        epub.locations.load(book.epubLocations);
+      const savedMap = book.epubLocations ?? (await loadEpubMap(book.id));
+      if (cancelled) return;
+      if (savedMap) {
+        epub.locations.load(savedMap);
       } else {
         await epub.locations.generate(LOCATION_CHARS);
         if (cancelled) return;
-        void saveEpubLocations(book.id, epub.locations.save());
+        void saveEpubMap(book.id, epub.locations.save());
       }
       locationsReadyRef.current = true;
       if (lastCfi.current) {
         const p = epub.locations.percentageFromCfi(lastCfi.current);
         lastProgress.current = p;
         setPercent(p);
+        keepPosition();
       }
     })().catch((err) => {
       console.error(err);
@@ -276,9 +273,6 @@ export function EpubReader({
     return () => {
       cancelled = true;
       window.removeEventListener("keydown", onKey);
-      clearTimeout(saveTimer.current);
-      // Guardar la última posición al salir
-      if (lastCfi.current) void commitPosition(book.id, lastProgress.current, lastCfi.current);
       epubRef.current?.destroy();
       epubRef.current = null;
       renditionRef.current = null;

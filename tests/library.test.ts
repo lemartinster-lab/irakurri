@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteBook, IrakurriDB, listBooks, saveProgress, updateBookInfo } from "@/lib/db";
+import { deleteBook, IrakurriDB, listBooks, updateBookInfo } from "@/lib/db";
 import { importFiles, type Extractors } from "@/lib/import";
 
 let database: IrakurriDB;
@@ -96,17 +96,6 @@ describe("biblioteca", () => {
     });
     return imported;
   }
-
-  it("guarda el progreso, lo acota y sube el libro al principio de la lista", async () => {
-    const [first] = await seed();
-    await new Promise((r) => setTimeout(r, 5)); // garantiza lastOpenedAt > addedAt
-    await saveProgress(first.id, 1.7, "12", database);
-
-    const books = await listBooks(database);
-    expect(books[0].id).toBe(first.id);
-    expect(books[0].progress).toBe(1);
-    expect(books[0].location).toBe("12");
-  });
 
   it("elimina libros", async () => {
     const [first] = await seed();

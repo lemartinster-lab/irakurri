@@ -11,7 +11,7 @@ import {
   toggleBookmark,
   type NewAnnotation,
 } from "@/lib/annotations";
-import { markOpened, updateBookInfo } from "@/lib/db";
+import { updateBookInfo } from "@/lib/db";
 import { loadPdfjs, openPdf } from "@/lib/metadata/pdf";
 import {
   clampPage,
@@ -23,7 +23,7 @@ import {
   zoomIn,
   zoomOut,
 } from "@/lib/reader/pdfNav";
-import { commitPosition, recordPosition } from "@/lib/reader/pendingPosition";
+import { savePosition } from "@/lib/reader/position";
 import type { Annotation, Book, HighlightColor } from "@/lib/types";
 import {
   AnnotationEditor,
@@ -135,7 +135,6 @@ export function PdfReader({
   useEffect(() => {
     let cancelled = false;
     let task: PDFDocumentLoadingTask | undefined;
-    void markOpened(book.id);
 
     (async () => {
       task = await openPdf(book.file);
@@ -234,16 +233,9 @@ export function PdfReader({
     window.getSelection()?.removeAllRanges();
   }, [page]);
 
-  // 4. Guardar la posición: se anota al instante (por si se sale enseguida) y pasa a la base
-  //    de datos con un pequeño retardo, para no escribir en cada salto rápido
+  // 4. Guardar la posición (en el acto y sin tocar la ficha del libro)
   useEffect(() => {
-    if (!numPages) return;
-    const progress = pageProgress(page, numPages);
-    recordPosition(book.id, progress, String(page));
-    const t = setTimeout(() => {
-      void commitPosition(book.id, progress, String(page));
-    }, 400);
-    return () => clearTimeout(t);
+    if (numPages) savePosition(book.id, pageProgress(page, numPages), String(page));
   }, [book.id, page, numPages]);
 
   // 5. Detectar selección de texto en la página
