@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { lastBackupAt, needsReminder, snoozeReminder } from "@/lib/backup/backup";
 import { db, deleteBook, sortBooks } from "@/lib/db";
 import { formatSize } from "@/lib/format";
 import { importFiles } from "@/lib/import";
@@ -9,6 +10,7 @@ import { applyPendingPositions } from "@/lib/reader/pendingPosition";
 import { APP_VERSION } from "@/lib/version";
 import { isStandalone, onLaunchFiles, requestPersistentStorage, type BeforeInstallPromptEvent } from "@/lib/pwa";
 import type { Book } from "@/lib/types";
+import { BackupPanel } from "./BackupPanel";
 import { BookCard } from "./BookCard";
 
 export function Library() {
@@ -19,6 +21,15 @@ export function Library() {
   const [message, setMessage] = useState<string | null>(null);
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  const [backupOpen, setBackupOpen] = useState(false);
+  // Se vuelve a leer al guardar una copia o al posponer el aviso
+  const [backupInfo, setBackupInfo] = useState<{ last?: number; remind: boolean }>({ remind: false });
+  const refreshBackupInfo = useCallback(
+    () => setBackupInfo({ last: lastBackupAt(), remind: needsReminder(books ?? []) }),
+    [books],
+  );
+  useEffect(refreshBackupInfo, [refreshBackupInfo]);
 
   const handleFiles = useCallback(async (list: FileList | File[] | null, openAfter = false) => {
     const files = list ? Array.from(list) : [];
@@ -135,6 +146,27 @@ export function Library() {
         </p>
       )}
 
+      {backupInfo.remind && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface px-4 py-3 text-sm">
+          <p className="min-w-48 flex-1">
+            {backupInfo.last ? "Hace más de 30 días de tu última copia de seguridad." : "Aún no has hecho ninguna copia de seguridad de tu biblioteca."}
+          </p>
+          <button type="button" className="py-1 font-semibold text-accent" onClick={() => setBackupOpen(true)}>
+            Hacer copia
+          </button>
+          <button
+            type="button"
+            className="py-1 text-muted"
+            onClick={() => {
+              snoozeReminder();
+              refreshBackupInfo();
+            }}
+          >
+            Ahora no
+          </button>
+        </div>
+      )}
+
       {books && books.length === 0 && (
         <div className="mt-16 flex flex-col items-center text-center">
           <p className="font-serif text-xl">Tu biblioteca está vacía</p>
@@ -152,7 +184,26 @@ export function Library() {
         </section>
       )}
 
-      <footer className="mt-16 text-center text-xs text-muted">Irakurri · versión {APP_VERSION}</footer>
+      <footer className="mt-16 space-y-2 text-center text-xs text-muted">
+        <button
+          type="button"
+          onClick={() => setBackupOpen(true)}
+          className="rounded-full border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-surface"
+        >
+          Copia de seguridad
+        </button>
+        <p>
+          Última copia:{" "}
+          {backupInfo.last
+            ? new Date(backupInfo.last).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })
+            : "ninguna"}
+        </p>
+        <p>Irakurri · versión {APP_VERSION}</p>
+      </footer>
+
+      {backupOpen && (
+        <BackupPanel bookCount={books?.length ?? 0} onClose={() => setBackupOpen(false)} onSaved={refreshBackupInfo} />
+      )}
 
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-accent/15 backdrop-blur-sm">

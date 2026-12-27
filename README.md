@@ -27,6 +27,7 @@ src/components/     Library, BookCard
 src/lib/db.ts       base de datos local y operaciones
 src/lib/import.ts   importación de archivos
 scripts/            copia los descodificadores de pdf.js a public/pdfjs
+src/lib/backup/     copia de seguridad (ZIP) y restauración
 src/lib/metadata/   extracción de título, autor y portada (PDF/EPUB)
 tests/              tests unitarios
 ```
@@ -43,6 +44,12 @@ tests/              tests unitarios
 - **iPhone/iPad (Safari):** botón Compartir → *Añadir a pantalla de inicio*.
 
 Una vez abierta con conexión, la app funciona **sin conexión**: biblioteca, lectores, subrayados y notas. Solo la IA necesita Internet.
+
+## Copia de seguridad
+
+En la biblioteca, **Copia de seguridad → Crear copia** descarga un ZIP con los libros (`libros/`), las portadas (`portadas/`) y las notas, el progreso y los ajustes (`irakurri.json`). Los PDF y EPUB se pueden sacar con cualquier programa. No va cifrado y no incluye el código de acceso de la IA.
+
+**Restaurar** suma, nunca borra: no duplica libros, une las notas y conserva el progreso del dispositivo donde se abrió el libro más recientemente. Límite: 4 GB. Hay que usar el ZIP original, sin volver a comprimirlo.
 
 ## Configuración de la IA
 

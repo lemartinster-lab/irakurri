@@ -41,7 +41,7 @@ async function sameContent(a: Blob, b: Blob): Promise<boolean> {
  * Busca el mismo archivo en la biblioteca aunque se haya cambiado de nombre.
  * Solo compara el contenido de los libros que coinciden en formato y tamaño.
  */
-async function findExisting(file: File, format: BookFormat, database: IrakurriDB): Promise<Book | undefined> {
+export async function findExisting(file: Blob, format: BookFormat, database: IrakurriDB): Promise<Book | undefined> {
   const candidates = await database.books
     .where("format")
     .equals(format)

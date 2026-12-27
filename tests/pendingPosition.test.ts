@@ -2,20 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { IrakurriDB } from "@/lib/db";
 import { applyPendingPositions, commitPosition, recordPosition } from "@/lib/reader/pendingPosition";
 import type { Book } from "@/lib/types";
-
-function memoryStorage(): Storage {
-  const m = new Map<string, string>();
-  return {
-    get length() {
-      return m.size;
-    },
-    key: (i) => [...m.keys()][i] ?? null,
-    getItem: (k) => m.get(k) ?? null,
-    setItem: (k, v) => void m.set(k, v),
-    removeItem: (k) => void m.delete(k),
-    clear: () => m.clear(),
-  };
-}
+import { memoryStorage } from "./memoryStorage";
 
 let database: IrakurriDB;
 let storage: Storage;
