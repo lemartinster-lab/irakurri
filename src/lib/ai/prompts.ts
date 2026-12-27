@@ -3,7 +3,7 @@
  * Código puro, compartido por el servidor (/api/ai) y probado sin red.
  */
 
-export const AI_ACTIONS = ["explicar", "traducir", "resumir", "resumir-seccion"] as const;
+export const AI_ACTIONS = ["explicar", "gramatica", "traducir", "resumir", "resumir-seccion"] as const;
 export type AiAction = (typeof AI_ACTIONS)[number];
 
 export const LANGUAGES = {
@@ -14,17 +14,33 @@ export const LANGUAGES = {
 } as const;
 export type LangCode = keyof typeof LANGUAGES;
 
+/** Idioma en que responde la IA al explicar, analizar o resumir (al traducir manda `lang`). */
+export const ANSWER_LANGS = {
+  es: "Español",
+  eu: "Euskara",
+  "eu-erraza": "Euskara erraza",
+} as const;
+export type AnswerLang = keyof typeof ANSWER_LANGS;
+
+export function isAnswerLang(v: unknown): v is AnswerLang {
+  return typeof v === "string" && Object.hasOwn(ANSWER_LANGS, v);
+}
+
 export interface AiRequest {
   action: AiAction;
   text: string;
   /** Idioma de destino (solo para traducir) */
   lang?: LangCode;
+  /** Idioma de la respuesta; español si no se indica */
+  answer?: AnswerLang;
   title?: string;
   author?: string;
 }
 
 /** Límites de texto: una selección es corta; una página o capítulo puede ser largo. */
 export const MAX_SELECTION_CHARS = 6000;
+/** Análisis gramatical: dos o tres frases. Con más texto pierde calidad. */
+export const MAX_GRAMMAR_CHARS = 600;
 export const MAX_SECTION_CHARS = 60000;
 
 /**
@@ -62,6 +78,9 @@ export function validateAiRequest(body: unknown): Validation {
 
   const text = typeof b.text === "string" ? b.text.trim() : "";
   if (!text) return { ok: false, error: "No hay texto que procesar." };
+  if (action === "gramatica" && text.length > MAX_GRAMMAR_CHARS) {
+    return { ok: false, error: `Para analizar la gramática, selecciona solo dos o tres frases (máximo ${MAX_GRAMMAR_CHARS} caracteres).` };
+  }
   const max = action === "resumir-seccion" ? MAX_SECTION_CHARS : MAX_SELECTION_CHARS;
   if (text.length > max) {
     return { ok: false, error: `El texto es demasiado largo (máximo ${max.toLocaleString("es")} caracteres).` };
@@ -75,7 +94,12 @@ export function validateAiRequest(body: unknown): Validation {
     lang = b.lang as LangCode;
   }
 
-  return { ok: true, value: { action, text, lang, title: shortString(b.title), author: shortString(b.author) } };
+  if (b.answer !== undefined && !isAnswerLang(b.answer)) {
+    return { ok: false, error: "Idioma de respuesta no válido." };
+  }
+  const answer = action === "traducir" ? undefined : b.answer;
+
+  return { ok: true, value: { action, text, lang, answer, title: shortString(b.title), author: shortString(b.author) } };
 }
 
 export interface BuiltPrompt {
@@ -92,6 +116,22 @@ const BASE_SYSTEM = [
   "No inventes datos sobre el libro que no estén en el fragmento; si algo es incierto, dilo.",
 ].join(" ");
 
+const ANSWER_RULES: Record<AnswerLang, string> = {
+  es: "Responde siempre en español.",
+  eu: "Responde siempre en euskera batua, natural y correcto. No uses el español salvo para citar el texto.",
+  "eu-erraza": [
+    "Responde siempre en euskera batua fácil, para una persona que lo está aprendiendo (nivel A2-B1):",
+    "frases cortas, vocabulario corriente y verbos habituales.",
+    "Si necesitas una palabra difícil, pon su traducción al español entre paréntesis.",
+  ].join(" "),
+};
+
+const GRAMMAR_RULES = [
+  "Eres también profesor de idiomas, especialista en euskera, y tomas el euskera batua como referencia.",
+  "Sé riguroso: analiza solo lo que aparece en el fragmento y no inventes formas ni reglas.",
+  "Si una forma es dialectal, antigua, ambigua o no estás seguro, dilo expresamente.",
+].join(" ");
+
 function bookContext(req: AiRequest): string {
   if (!req.title) return "";
   return `Libro: «${req.title}»${req.author ? ` de ${req.author}` : ""}.\n\n`;
@@ -101,10 +141,26 @@ export function buildPrompt(req: AiRequest): BuiltPrompt {
   const ctx = bookContext(req);
   const fragment = `<texto>\n${req.text}\n</texto>`;
 
+  const answerRule = ANSWER_RULES[req.answer ?? "es"];
+
   switch (req.action) {
+    case "gramatica":
+      return {
+        system: `${BASE_SYSTEM} ${GRAMMAR_RULES} ${answerRule}`,
+        user:
+          `${ctx}${fragment}\n\n` +
+          "Analiza la gramática de este fragmento para una persona que está aprendiendo el idioma en que está escrito. " +
+          "Usa cuatro apartados breves, cada uno con su título en una línea, en el idioma de la respuesta:\n" +
+          "1. Sentido: qué dice la frase, con una traducción al español.\n" +
+          "2. Palabra por palabra: una línea con guion por palabra, con la forma del texto, su forma de diccionario más las terminaciones o casos, y su significado. Si hay más de 25 palabras, elige las que más ayudan a entender.\n" +
+          "3. Verbos: cada forma conjugada con su infinitivo, tiempo y personas. En euskera, indica nor, nori y nork cuando correspondan.\n" +
+          "4. Para recordar: una sola regla útil del fragmento y otro ejemplo sencillo con su traducción al español.\n" +
+          "Máximo 400 palabras.",
+        maxTokens: 3500,
+      };
     case "explicar":
       return {
-        system: `${BASE_SYSTEM} Responde siempre en español.`,
+        system: `${BASE_SYSTEM} ${answerRule}`,
         user:
           `${ctx}${fragment}\n\n` +
           "Explica este fragmento de forma clara: qué significa, el contexto necesario para entenderlo y el sentido de las palabras o referencias difíciles. Máximo 200 palabras.",
@@ -125,13 +181,13 @@ export function buildPrompt(req: AiRequest): BuiltPrompt {
     }
     case "resumir":
       return {
-        system: `${BASE_SYSTEM} Responde siempre en español.`,
+        system: `${BASE_SYSTEM} ${answerRule}`,
         user: `${ctx}${fragment}\n\nResume este fragmento en 2 a 4 frases, sin perder la idea principal.`,
         maxTokens: 1500,
       };
     case "resumir-seccion":
       return {
-        system: `${BASE_SYSTEM} Responde siempre en español.`,
+        system: `${BASE_SYSTEM} ${answerRule}`,
         user:
           `${ctx}${fragment}\n\n` +
           "Este es un capítulo o página completa. Resume primero la idea general en 2 o 3 frases y después enumera los puntos clave con guiones (máximo 6). Máximo 300 palabras.",

@@ -10,7 +10,7 @@ import { createZip, openZip, ZipError, type ZipEntry, type ZipInput } from "./zi
 const MANIFEST = "irakurri.json";
 const VERSION = 1;
 /** Solo ajustes de lectura. El código de acceso de la IA se excluye a propósito. */
-const SETTING_KEYS = ["irakurri:epub-settings", "irakurri:pdf-theme", "irakurri:ai-lang"];
+const SETTING_KEYS = ["irakurri:epub-settings", "irakurri:pdf-theme", "irakurri:ai-lang", "irakurri:ai-answer-lang"];
 const MIME: Record<BookFormat, string> = { pdf: "application/pdf", epub: "application/epub+zip" };
 
 type StoredBook = Omit<Book, "file" | "cover" | "size"> & { file: string; cover?: string };
