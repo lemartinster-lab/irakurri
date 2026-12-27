@@ -131,7 +131,7 @@ const GRAMMAR_RULES = [
   "Sé riguroso: analiza solo lo que aparece en el fragmento y no inventes formas ni reglas.",
   "Si una forma es dialectal, antigua o realmente ambigua, o no estás seguro, dilo en una sola frase.",
   "No plantees dudas que el fragmento o el título del libro ya resuelven: si una palabra con mayúscula funciona como nombre de persona o de lugar, trátala como nombre propio sin discutirlo.",
-  "Distingue los sufijos que coinciden en la forma. En euskera, el -ik de estado o modo (pozik, bakarrik, zutik) no es el partitivo (ez dut dirurik), y la -a final propia de la palabra (amona, neska) no es solo el artículo.",
+  "Distingue los sufijos que coinciden en la forma. En euskera, el -ik de estado o modo (pozik, bakarrik, zutik) no es el partitivo (ez dut dirurik), y hay palabras que ya acaban en -a (amona, neska): en ellas di solo «amona: la abuela», sin descomponerla.",
   "El verbo es solo la forma verbal con su auxiliar: no incluyas en él adverbios ni adjetivos (en «pozik zegoen», el verbo es «zegoen»).",
   "Cuida los tiempos del euskera: «zegoen» es pasado simple («estaba»), «egon da» es pasado cercano («ha estado») y «egon zen» es pasado lejano («estuvo»). No los confundas ni los mezcles.",
   "No compares con otros verbos o formas que no estén en el fragmento, salvo en el ejemplo final.",
@@ -161,10 +161,11 @@ export function buildPrompt(req: AiRequest): BuiltPrompt {
           "1. Sentido: qué dice la frase, con una traducción al español.\n" +
           "2. Palabra por palabra: una línea con guion por palabra, con la forma del texto, su forma de diccionario más las terminaciones o casos, y su significado. Si hay más de 25 palabras, elige las que más ayudan a entender.\n" +
           "3. Verbos: cada forma conjugada con su infinitivo, tiempo y personas. En euskera, indica nor, nori y nork cuando correspondan.\n" +
-          "4. Para recordar: una sola regla útil del fragmento y otro ejemplo sencillo con su traducción al español. Pon un único ejemplo, que aplique esa misma regla con la misma construcción y el mismo sufijo.\n" +
+          "4. Para recordar: una frase que describa lo que ocurre en este fragmento, sin convertirlo en norma general ni decir «siempre», «muchos» o «a menudo». " +
+          "Después, un único ejemplo: una frase del fragmento en la que cambias solo una o dos palabras (por ejemplo, quién lo hace) y dejas igual todo lo demás, con su traducción al español. Ahí termina la respuesta.\n" +
           "Máximo 400 palabras.",
         // Incluye lo que Claude razona antes de responder (ver modelOptions)
-        maxTokens: 10000,
+        maxTokens: 16000,
       };
     case "explicar":
       return {
@@ -212,11 +213,12 @@ export function buildPrompt(req: AiRequest): BuiltPrompt {
  * En Sonnet 5.5 "disabled" no está permitido (error 400).
  *
  * La gramática es la excepción: sin razonar confundía tiempos verbales y se corregía a mitad
- * de la respuesta. Ahí sí razona, con esfuerzo medio y un max_tokens holgado.
+ * de la respuesta. Ahí sí razona, con esfuerzo alto (con el medio puede saltarse el razonamiento en frases
+ * fáciles) y un max_tokens holgado.
  */
 export function modelOptions(model: string, action?: AiAction): Record<string, unknown> {
   if (!model.startsWith("claude-sonnet-5-5")) return {};
-  if (action === "gramatica") return { thinking: { type: "adaptive" }, output_config: { effort: "medium" } };
+  if (action === "gramatica") return { thinking: { type: "adaptive" }, output_config: { effort: "high" } };
   return { thinking: { type: "between_tools" } };
 }
 

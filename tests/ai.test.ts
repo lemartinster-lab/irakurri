@@ -92,7 +92,7 @@ describe("gramática e idioma de respuesta", () => {
     const { system, user } = buildPrompt(req);
     for (const part of ["Sentido", "Palabra por palabra", "Verbos", "Para recordar"]) expect(user).toContain(part);
     expect(system).toContain("no estás seguro");
-    expect(user).toContain("Pon un único ejemplo");
+    expect(user).toContain("cambias solo una o dos palabras");
   });
 
   it("corrige los fallos vistos en respuestas reales, solo en gramática", () => {
@@ -113,7 +113,7 @@ describe("modelOptions", () => {
 
 describe("razonamiento por acción", () => {
   it("razona en gramática, con margen de sobra, y no en las demás acciones", () => {
-    expect(modelOptions("claude-sonnet-5-5", "gramatica")).toEqual({ thinking: { type: "adaptive" }, output_config: { effort: "medium" } });
+    expect(modelOptions("claude-sonnet-5-5", "gramatica")).toEqual({ thinking: { type: "adaptive" }, output_config: { effort: "high" } });
     expect(buildPrompt({ action: "gramatica", text: "x" }).maxTokens).toBeGreaterThanOrEqual(8000);
     for (const action of ["explicar", "traducir", "resumir", "resumir-seccion"] as const) {
       expect(modelOptions("claude-sonnet-5-5", action)).toEqual({ thinking: { type: "between_tools" } });
@@ -137,7 +137,7 @@ describe("razonamiento por acción", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     expect(sent.map((s) => (s.thinking as { type: string }).type)).toEqual(["adaptive", "between_tools"]);
-    expect(sent[0].max_tokens).toBe(10000);
+    expect(sent[0].max_tokens).toBe(16000);
   });
 });
 
