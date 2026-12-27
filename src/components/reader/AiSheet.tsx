@@ -2,14 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AiError, askAi, getAccessCode, setAccessCode } from "@/lib/ai/client";
-import { LANGUAGES, type AiAction, type AiRequest, type LangCode } from "@/lib/ai/prompts";
+import {
+  ANSWER_LANGS,
+  isAnswerLang,
+  LANGUAGES,
+  validateAiRequest,
+  type AiAction,
+  type AiRequest,
+  type AnswerLang,
+  type LangCode,
+} from "@/lib/ai/prompts";
 import { excerpt } from "@/lib/annotations";
 import type { ReaderPalette } from "./annotations";
 
 const LANG_KEY = "irakurri:ai-lang";
+const ANSWER_KEY = "irakurri:ai-answer-lang";
 
 export const AI_TITLES: Record<AiAction, string> = {
   explicar: "Explicación",
+  gramatica: "Gramática",
   traducir: "Traducción",
   resumir: "Resumen",
   "resumir-seccion": "Resumen",
@@ -24,8 +35,17 @@ function readLang(): LangCode {
   }
 }
 
+function readAnswerLang(): AnswerLang {
+  try {
+    const v = localStorage.getItem(ANSWER_KEY);
+    return isAnswerLang(v) ? v : "es";
+  } catch {
+    return "es";
+  }
+}
+
 export interface AiSheetProps {
-  request: Omit<AiRequest, "lang">;
+  request: Omit<AiRequest, "lang" | "answer">;
   /** Título a mostrar (p. ej. "Resumen del capítulo") */
   heading?: string;
   /** Aviso sobre el alcance de la respuesta (p. ej. capítulo demasiado largo) */
@@ -36,10 +56,12 @@ export interface AiSheetProps {
   onSaveNote?: (result: string) => Promise<void> | void;
 }
 
-type Status = "loading" | "done" | "error" | "needs-code";
+/** "invalid": la petición no se puede enviar (p. ej. texto demasiado largo); reintentar no sirve */
+type Status = "loading" | "done" | "error" | "invalid" | "needs-code";
 
 export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote }: AiSheetProps) {
   const [lang, setLang] = useState<LangCode>(readLang);
+  const [answer, setAnswer] = useState<AnswerLang>(readAnswerLang);
   const [output, setOutput] = useState("");
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState("");
@@ -57,9 +79,16 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
     setOutput("");
     setError("");
     setSaved(false);
+    const full: AiRequest = { ...request, ...(request.action === "traducir" ? { lang } : { answer }) };
+    const check = validateAiRequest(full);
+    if (!check.ok) {
+      setStatus("invalid");
+      setError(check.error);
+      return;
+    }
     try {
       await askAi(
-        { ...request, ...(request.action === "traducir" ? { lang } : {}) },
+        full,
         { onText: setOutput, signal: controller.signal },
       );
       if (!controller.signal.aborted) setStatus("done");
@@ -73,7 +102,7 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
         setError(err instanceof Error ? err.message : "Error desconocido");
       }
     }
-  }, [request, lang]);
+  }, [request, lang, answer]);
 
   // Lanzar al abrir y al cambiar de idioma; cancelar al cerrar
   useEffect(() => {
@@ -88,6 +117,15 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
       /* no se recuerda, sin más */
     }
     setLang(l);
+  };
+
+  const changeAnswer = (l: AnswerLang) => {
+    try {
+      localStorage.setItem(ANSWER_KEY, l);
+    } catch {
+      /* no se recuerda, sin más */
+    }
+    setAnswer(l);
   };
 
   const copy = async () => {
@@ -113,8 +151,8 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
       >
         <header className="flex items-center gap-2 p-5 pb-3">
           <span aria-hidden>✨</span>
-          <h2 className="flex-1 font-serif text-lg font-bold">{heading ?? AI_TITLES[request.action]}</h2>
-          {request.action === "traducir" && (
+          <h2 className="min-w-0 flex-1 font-serif text-lg font-bold">{heading ?? AI_TITLES[request.action]}</h2>
+          {request.action === "traducir" ? (
             <select
               value={lang}
               onChange={(e) => changeLang(e.target.value as LangCode)}
@@ -124,6 +162,19 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
               {(Object.keys(LANGUAGES) as LangCode[]).map((l) => (
                 <option key={l} value={l}>
                   al {LANGUAGES[l]}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              value={answer}
+              onChange={(e) => changeAnswer(e.target.value as AnswerLang)}
+              className="shrink-0 rounded-md border border-black/15 bg-transparent px-2 py-1 text-sm"
+              aria-label="Idioma de la respuesta"
+            >
+              {(Object.keys(ANSWER_LANGS) as AnswerLang[]).map((l) => (
+                <option key={l} value={l}>
+                  {ANSWER_LANGS[l]}
                 </option>
               ))}
             </select>
@@ -187,12 +238,14 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
                 Guardar y continuar
               </button>
             </form>
-          ) : status === "error" ? (
+          ) : status === "error" || status === "invalid" ? (
             <div className="space-y-3 pb-4">
               <p className="text-sm text-red-600">{error}</p>
-              <button type="button" className={btn} onClick={() => void run()}>
-                Reintentar
-              </button>
+              {status === "error" && (
+                <button type="button" className={btn} onClick={() => void run()}>
+                  Reintentar
+                </button>
+              )}
             </div>
           ) : (
             <div className="whitespace-pre-wrap pb-4 text-[15px] leading-relaxed" aria-live="polite">
@@ -221,6 +274,11 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
               </button>
             )}
           </div>
+          {request.action === "gramatica" && (
+            <p className="text-xs opacity-70">
+              La IA puede equivocarse, sobre todo con los verbos. Si dudas, compruébalo en Elhuyar o Euskaltzaindia.
+            </p>
+          )}
           <p className="text-xs opacity-55">El texto se envía a Claude (Anthropic) para procesarlo. Tus libros no salen del dispositivo.</p>
         </footer>
       </section>

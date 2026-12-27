@@ -57,6 +57,43 @@ describe("buildPrompt", () => {
   });
 });
 
+describe("gramática e idioma de respuesta", () => {
+  const req = { action: "gramatica", text: "Liburua eman diot." } as const;
+
+  it("limita la gramática a dos o tres frases", () => {
+    expect(validateAiRequest({ ...req, text: "a".repeat(600) }).ok).toBe(true);
+    expect(validateAiRequest({ ...req, text: "a".repeat(601) })).toMatchObject({ ok: false, error: expect.stringContaining("dos o tres frases") });
+  });
+
+  it("acepta los idiomas de respuesta y rechaza otros", () => {
+    for (const answer of ["es", "eu", "eu-erraza"]) {
+      expect(validateAiRequest({ ...req, answer })).toMatchObject({ ok: true, value: { answer } });
+    }
+    for (const answer of ["fr", "toString", 3, null]) expect(validateAiRequest({ ...req, answer }).ok).toBe(false);
+  });
+
+  it("responde en español si no se indica idioma (apps sin actualizar)", () => {
+    for (const action of ["explicar", "gramatica", "resumir", "resumir-seccion"] as const) {
+      expect(buildPrompt({ action, text: "x" }).system).toContain("Responde siempre en español");
+    }
+  });
+
+  it("aplica el euskera elegido a todas las acciones menos traducir", () => {
+    for (const action of ["explicar", "gramatica", "resumir", "resumir-seccion"] as const) {
+      const { system } = buildPrompt({ action, text: "x", answer: "eu-erraza" });
+      expect(system).toContain("euskera batua fácil");
+      expect(system).not.toContain("Responde siempre en español");
+    }
+    expect(validateAiRequest({ action: "traducir", text: "x", lang: "en", answer: "eu" })).toMatchObject({ ok: true, value: { answer: undefined } });
+  });
+
+  it("pide los cuatro apartados y que avise cuando dude", () => {
+    const { system, user } = buildPrompt(req);
+    for (const part of ["Sentido", "Palabra por palabra", "Verbos", "Para recordar"]) expect(user).toContain(part);
+    expect(system).toContain("no estás seguro");
+  });
+});
+
 describe("modelOptions", () => {
   it("pide el razonamiento mínimo a Sonnet 5.5 y no toca otros modelos", () => {
     expect(modelOptions("claude-sonnet-5-5")).toEqual({ thinking: { type: "between_tools" } });

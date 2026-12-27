@@ -63,6 +63,8 @@ La IA funciona a través de la ruta de servidor `/api/ai`, que llama a la API de
 
 En local: copia `.env.example` a `.env.local`. En Vercel: *Settings → Environment Variables*.
 
+Las respuestas pueden ser en español, euskera o euskera fácil (*euskara erraza*); se elige en la ventana del asistente. **Gramática** admite dos o tres frases (600 caracteres) y puede equivocarse, sobre todo con los verbos.
+
 Solo se envía a Claude el texto seleccionado o el de la página/capítulo que pides resumir; los libros siguen sin salir del dispositivo.
 
 ## Hoja de ruta
@@ -71,5 +73,5 @@ Solo se envía a Claude el texto seleccionado o el de la página/capítulo que p
 2. ✅ Lector de PDF (zoom, páginas, gestos, temas claro/sepia/oscuro, recordar posición)
 3. ✅ Lector de EPUB (índice, tipografía, temas claro/sepia/oscuro, progreso)
 4. ✅ Marcadores, subrayados en 4 colores y notas (PDF y EPUB), exportables a Markdown
-5. ✅ IA con Claude: explicar, traducir (es/eu/en/fr) y resumir la selección; resumir página o capítulo
+5. ✅ IA con Claude: explicar, analizar la gramática (pensado para euskera), traducir (es/eu/en/fr) y resumir la selección; resumir página o capítulo
 6. ✅ App instalable (PWA) que funciona sin conexión; lista para Vercel

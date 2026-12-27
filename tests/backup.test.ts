@@ -33,6 +33,7 @@ describe("copia de seguridad", () => {
     await a.books.add(book("1", "uno", { cover: new Blob(["jpg"]), progress: 0.5, location: "7", lastOpenedAt: 99 }));
     await a.annotations.add(note("n1", "1"));
     storage.setItem("irakurri:pdf-theme", "sepia");
+    storage.setItem("irakurri:ai-answer-lang", "eu-erraza");
     storage.setItem("irakurri:ai-code", "secreto");
     const zip = await createBackup({ database: a, storage });
     expect(await zip.text()).not.toContain("secreto");
@@ -47,6 +48,7 @@ describe("copia de seguridad", () => {
     expect(await restored.cover!.text()).toBe("jpg");
     expect(await b.annotations.get("n1")).toEqual(note("n1", "1"));
     expect(target.getItem("irakurri:pdf-theme")).toBe("sepia");
+    expect(target.getItem("irakurri:ai-answer-lang")).toBe("eu-erraza");
   });
 
   it("restaurar dos veces no duplica nada", async () => {

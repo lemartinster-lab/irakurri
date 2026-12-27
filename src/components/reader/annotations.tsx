@@ -43,7 +43,7 @@ export function NotesIcon() {
   );
 }
 
-export type SelectionAiAction = "explicar" | "traducir" | "resumir";
+export type SelectionAiAction = "explicar" | "gramatica" | "traducir" | "resumir";
 
 /** Barra que aparece al seleccionar texto: subrayar, añadir nota o pedir ayuda a la IA. */
 export function SelectionToolbar({
@@ -64,7 +64,7 @@ export function SelectionToolbar({
       <div
         role="toolbar"
         aria-label="Asistente de IA"
-        className="fixed bottom-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-black/10 px-2 py-2 shadow-xl"
+        className="fixed bottom-20 left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full border border-black/10 px-1 py-2 shadow-xl sm:gap-1 sm:px-2"
         style={{ background: palette.background, color: palette.text }}
         onMouseDown={(e) => e.preventDefault()}
       >
@@ -74,11 +74,12 @@ export function SelectionToolbar({
         {(
           [
             ["explicar", "Explicar"],
+            ["gramatica", "Gramática"],
             ["traducir", "Traducir"],
             ["resumir", "Resumir"],
           ] as const
         ).map(([action, label]) => (
-          <button key={action} type="button" className={`${iconBtn} font-medium`} onClick={() => onAi(action)}>
+          <button key={action} type="button" className="whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium hover:bg-black/10" onClick={() => onAi(action)}>
             {label}
           </button>
         ))}
