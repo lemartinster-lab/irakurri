@@ -9,8 +9,10 @@ describe("sonido de lluvia", () => {
 
   it("tiene la duración y el volumen previstos, sin saturar", () => {
     expect(rain).toHaveLength(6 * rate);
-    expect(rms(rain)).toBeCloseTo(RAIN_LEVEL, 2);
-    expect(rain.every((v) => Math.abs(v) <= 0.9)).toBe(true);
+    // Las gotas suman poco al murmullo: es una llovizna, no un chaparrón
+    expect(rms(rain)).toBeGreaterThan(RAIN_LEVEL * 0.95);
+    expect(rms(rain)).toBeLessThan(RAIN_LEVEL * 1.3);
+    expect(rain.every((v) => Math.abs(v) < 0.1)).toBe(true);
   });
 
   it("enlaza el final con el principio sin chasquido ni bajón de volumen", () => {
@@ -19,7 +21,7 @@ describe("sonido de lluvia", () => {
     for (let s = 0; s < 6; s += 0.5) {
       const part = rms(rain.slice(s * rate, (s + 0.5) * rate));
       expect(part).toBeGreaterThan(RAIN_LEVEL * 0.7);
-      expect(part).toBeLessThan(RAIN_LEVEL * 1.4);
+      expect(part).toBeLessThan(RAIN_LEVEL * 1.5);
     }
   });
 

@@ -1,7 +1,7 @@
 /**
  * Sonido de lluvia creado por la propia app: sin descargas, sin derechos y sin conexión.
  *
- * Son tres capas: un siseo continuo (ruido filtrado), un fondo grave y gotas sueltas.
+ * Son tres capas: un murmullo continuo (ruido filtrado), un fondo grave y gotas sueltas.
  * El resultado se repite en bucle, así que el final tiene que enlazar con el principio.
  */
 
@@ -17,9 +17,9 @@ function randomFrom(seed: number): () => number {
   };
 }
 
-/** Volumen medio (RMS) del sonido: de fondo, por debajo de la voz o la música. */
-export const RAIN_LEVEL = 0.03;
-const DROPS_PER_SECOND = 28;
+/** Volumen medio (RMS) del murmullo, sin contar las gotas. Muy bajo: es una llovizna para leer. */
+export const RAIN_LEVEL = 0.007;
+const DROPS_PER_SECOND = 12;
 
 /** Un canal de lluvia, preparado para repetirse sin que se note el corte. */
 export function rainSamples(seconds: number, sampleRate: number, seed = 1): Float32Array<ArrayBuffer> {
@@ -30,7 +30,7 @@ export function rainSamples(seconds: number, sampleRate: number, seed = 1): Floa
   const raw = new Float32Array(length + fade);
 
   const coefficient = (hz: number) => 1 - Math.exp((-2 * Math.PI * hz) / sampleRate);
-  const [kTop, kTop2, kFloor, kDeep] = [coefficient(1500), coefficient(3000), coefficient(250), coefficient(200)];
+  const [kTop, kTop2, kFloor, kDeep] = [coefficient(900), coefficient(1800), coefficient(200), coefficient(200)];
   let top = 0;
   let top2 = 0;
   let floor = 0;
@@ -57,24 +57,25 @@ export function rainSamples(seconds: number, sampleRate: number, seed = 1): Floa
     out[i] = v * (1 + 0.08 * Math.sin(turn) + 0.05 * Math.sin(3 * turn + 1));
   }
 
-  // Gotas: golpes muy breves; las del final continúan al principio
-  const drops = Math.round(seconds * DROPS_PER_SECOND);
-  for (let d = 0; d < drops; d++) {
-    const start = Math.floor(random() * length);
-    const hz = 700 + 2300 * random() ** 1.5;
-    const decay = sampleRate * (0.002 + 0.006 * random());
-    // Casi todas suaves y unas pocas más cercanas
-    const strength = 0.015 + 0.09 * random() ** 4;
-    const size = Math.floor(decay * 6);
-    for (let j = 0; j < size; j++) {
-      out[(start + j) % length] += strength * Math.min(1, j / 40) * Math.exp(-j / decay) * Math.sin((2 * Math.PI * hz * j) / sampleRate);
-    }
-  }
-
   let sum = 0;
   for (const v of out) sum += v * v;
   const gain = RAIN_LEVEL / Math.sqrt(sum / length);
-  for (let i = 0; i < length; i++) out[i] = Math.max(-0.9, Math.min(0.9, out[i] * gain));
+  for (let i = 0; i < length; i++) out[i] *= gain;
+
+  // Gotas: golpes breves y blandos; las del final continúan al principio
+  const drops = Math.round(seconds * DROPS_PER_SECOND);
+  for (let d = 0; d < drops; d++) {
+    const start = Math.floor(random() * length);
+    const hz = 500 + 1500 * random() ** 1.5;
+    const decay = sampleRate * (0.004 + 0.012 * random());
+    // Casi todas suaves y unas pocas más cercanas
+    const strength = 0.004 + 0.035 * random() ** 3;
+    const size = Math.floor(decay * 6);
+    for (let j = 0; j < size; j++) {
+      out[(start + j) % length] += strength * Math.min(1, j / 120) * Math.exp(-j / decay) * Math.sin((2 * Math.PI * hz * j) / sampleRate);
+    }
+  }
+
   return out;
 }
 
