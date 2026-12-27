@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { askAi, looksMasked } from "@/lib/ai/client";
 import { POST } from "@/app/api/ai/route";
 import {
   buildPrompt,
@@ -268,6 +269,51 @@ describe("POST /api/ai", () => {
     const res = await POST(request({ action: "resumir", text: "x" }));
     expect(res.status).toBe(429);
     expect((await res.json()).error).toContain("Espera");
+  });
+});
+
+describe("código de acceso con símbolos", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  const ask = async (code: string, expected: string) => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+    vi.stubEnv("IRAKURRI_ACCESS_CODE", expected);
+    vi.stubGlobal("localStorage", { getItem: () => code });
+    vi.stubGlobal("navigator", { onLine: true });
+    const sse = 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"ok"}}\n\n';
+    // La app llama a la ruta real y la ruta, a una API de Claude simulada
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+      url === "/api/ai" ? POST(new Request("http://x/api/ai", { method: "POST", headers: init.headers, body: init.body })) : Promise.resolve(new Response(sse)),
+    );
+    return askAi({ action: "explicar", text: "kaixo" }, { onText: () => {} });
+  };
+
+  it("acepta cualquier símbolo si coincide", async () => {
+    for (const code of ["cod€go", "“hola”", "a🙂b", "niño", "100%"]) expect(await ask(code, code)).toBe("ok");
+    expect(await ask("nin\u0303o", "ni\u00f1o")).toBe("ok");
+  });
+
+  it("si no coincide lo dice y lo vuelve a pedir, en vez de culpar a la conexión", async () => {
+    for (const code of ["••••••", "cod€go", "malo"]) {
+      await expect(ask(code, "bueno")).rejects.toMatchObject({ kind: "code", message: expect.stringContaining("incorrecto") });
+    }
+  });
+
+  it("solo habla de falta de conexión cuando la hay", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => "" });
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    vi.stubGlobal("navigator", { onLine: true });
+    const run = () => askAi({ action: "explicar", text: "x" }, { onText: () => {} });
+    await expect(run()).rejects.toThrow("contactar con el servidor");
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(run()).rejects.toThrow("Sin conexión");
+  });
+
+  it("reconoce los puntos copiados de un código oculto", () => {
+    expect(looksMasked("••••••")).toBe(true);
+    expect(looksMasked("a••••")).toBe(false);
   });
 });
 

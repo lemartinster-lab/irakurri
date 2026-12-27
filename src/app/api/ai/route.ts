@@ -11,14 +11,29 @@ function errorResponse(status: number, error: string) {
   return Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
 }
 
+/**
+ * Código enviado por la app. Va codificado para admitir cualquier símbolo (€, comillas,
+ * emojis…), que una cabecera HTTP no permite tal cual. Las versiones anteriores lo envían sin codificar.
+ */
+function givenCode(headers: Headers): string | null {
+  const encoded = headers.get("x-irakurri-code-enc");
+  if (encoded === null) return headers.get("x-irakurri-code");
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+}
+
 /** Comparación en tiempo constante para que el código no se pueda adivinar midiendo tiempos. */
 function sameCode(given: string | null, expected: string): boolean {
   // Se ignoran espacios y saltos de línea en los extremos: al pegar el código en
   // Vercel o al escribirlo en el móvil es fácil que se cuele uno invisible
-  const g = given?.trim();
+  // Una misma letra acentuada se puede escribir de dos formas según el teclado: se unifican
+  const g = given?.trim().normalize("NFC");
   if (!g) return false;
   const a = Buffer.from(g);
-  const b = Buffer.from(expected.trim());
+  const b = Buffer.from(expected.trim().normalize("NFC"));
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
@@ -34,7 +49,7 @@ export async function POST(req: Request): Promise<Response> {
 
   // Protección opcional: sin ella, cualquiera que conozca la URL gastaría tu saldo
   const accessCode = process.env.IRAKURRI_ACCESS_CODE?.trim();
-  if (accessCode &&!sameCode(req.headers.get("x-irakurri-code"), accessCode)) {
+  if (accessCode &&!sameCode(givenCode(req.headers), accessCode)) {
     return errorResponse(401, "Código de acceso incorrecto.");
   }
 
