@@ -31,6 +31,11 @@ export function setAccessCode(code: string) {
   }
 }
 
+/** ¿Se han copiado los puntos con que se oculta una contraseña, en vez del código? */
+export function looksMasked(code: string): boolean {
+  return /^[•●∙·*]+$/.test(code.trim());
+}
+
 /** Mensaje comprensible para respuestas de error sin JSON (p. ej. las de la plataforma de Vercel). */
 export function messageForStatus(status: number): string {
   if (status === 504 || status === 408) return "El servidor tardó demasiado en responder. Inténtalo de nuevo.";
@@ -41,6 +46,7 @@ export function messageForStatus(status: number): string {
 }
 
 const OFFLINE_MESSAGE = "Sin conexión a Internet. La lectura funciona sin red, pero la IA la necesita.";
+const UNREACHABLE_MESSAGE = "No se pudo contactar con el servidor de la IA. Comprueba la conexión y reinténtalo.";
 const TIMEOUT_MESSAGE = "Claude no ha empezado a responder a tiempo. Inténtalo de nuevo.";
 const EMPTY_MESSAGE = "Claude no ha devuelto ningún texto esta vez. Pulsa Reintentar.";
 const INTERRUPTED_MESSAGE = "La respuesta de Claude se interrumpió. Pulsa Reintentar.";
@@ -66,7 +72,8 @@ export async function askAi(
     if (timedOut) throw new AiError(TIMEOUT_MESSAGE, "other");
     if (signal?.aborted) throw err;
     if (err instanceof AiError) throw err;
-    throw new AiError(OFFLINE_MESSAGE, "other"); // fallo de red ("Failed to fetch")
+    // Fallo al enviar ("Failed to fetch"): solo se dice «sin conexión» si el móvil lo confirma
+    throw new AiError(navigator.onLine === false ? OFFLINE_MESSAGE : UNREACHABLE_MESSAGE, "other");
   };
 
   try {
@@ -74,7 +81,7 @@ export async function askAi(
     try {
       res = await fetch("/api/ai", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-irakurri-code": getAccessCode() },
+        headers: { "content-type": "application/json", "x-irakurri-code-enc": encodeURIComponent(getAccessCode()) },
         body: JSON.stringify(request),
         signal: controller.signal,
       });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AiError, askAi, getAccessCode, setAccessCode } from "@/lib/ai/client";
+import { AiError, askAi, getAccessCode, looksMasked, setAccessCode } from "@/lib/ai/client";
 import {
   ANSWER_LANGS,
   isAnswerLang,
@@ -202,6 +202,10 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
               className="space-y-3 pb-4"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (looksMasked(code)) {
+                  setError("Has pegado los puntos que ocultan el código, no el código. Escríbelo a mano.");
+                  return;
+                }
                 setAccessCode(code);
                 void run();
               }}
@@ -242,9 +246,21 @@ export function AiSheet({ request, heading, notice, palette, onClose, onSaveNote
             <div className="space-y-3 pb-4">
               <p className="text-sm text-red-600">{error}</p>
               {status === "error" && (
-                <button type="button" className={btn} onClick={() => void run()}>
-                  Reintentar
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={btn} onClick={() => void run()}>
+                    Reintentar
+                  </button>
+                  <button
+                    type="button"
+                    className={btn}
+                    onClick={() => {
+                      setError("");
+                      setStatus("needs-code");
+                    }}
+                  >
+                    Cambiar código
+                  </button>
+                </div>
               )}
             </div>
           ) : (
