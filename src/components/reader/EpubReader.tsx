@@ -6,6 +6,7 @@ import { prepareSection } from "@/lib/ai/prompts";
 import { addAnnotation, HIGHLIGHT_COLORS, toggleBookmark, type NewAnnotation } from "@/lib/annotations";
 import { markOpened, saveEpubLocations, updateBookInfo } from "@/lib/db";
 import {
+  ALIGN_LABELS,
   chapterLabel,
   clampFontSize,
   FONT_SIZE_STEP,
@@ -15,8 +16,10 @@ import {
   flattenToc,
   LINE_HEIGHT_LABELS,
   LINE_HEIGHTS,
+  markAlignment,
   parseSettings,
   THEME_COLORS,
+  type EpubAlign,
   type EpubSettings,
   type EpubTheme,
   type FlatTocItem,
@@ -55,8 +58,12 @@ function loadSettings(): EpubSettings {
  * un tema propio de epub.js, porque re-registrar un tema ya inyectado no lo actualiza.
  */
 function applySettings(rendition: Rendition, s: EpubSettings) {
-  // v2: el nombre cambia si cambian las reglas, para que epub.js no reutilice las viejas
-  const name = `irk2-${s.theme}-${s.font}-${String(s.lineHeight).replace(".", "_")}`;
+  // v3: el nombre cambia si cambian las reglas, para que epub.js no reutilice las viejas
+  const name = `irk3-${s.theme}-${s.font}-${s.align}-${String(s.lineHeight).replace(".", "_")}`;
+  // epub.js deja puestos los estilos anteriores: al volver a uno ya usado seguiría mandando el último
+  for (const contents of [rendition.getContents()].flat() as unknown as Contents[]) {
+    contents.document.querySelectorAll('style[id^="epubjs-inserted-css-irk"]').forEach((el) => el.remove());
+  }
   rendition.themes.register(name, buildThemeRules(s));
   rendition.themes.select(name);
   rendition.themes.fontSize(`${s.fontSize}%`);
@@ -183,6 +190,13 @@ export function EpubReader({
       rendition.on("selected", (cfiRange: string, contents: Contents) => {
         pendingSelection.current = { cfiRange, contents };
         setHasSelection(true);
+      });
+      rendition.hooks.content.register((contents: Contents) => {
+        // Para partir palabras con guion hace falta el idioma; muchos libros solo lo indican en su ficha
+        const root = contents.document.documentElement;
+        const language = epub.packaging?.metadata?.language;
+        if (language && !root.lang && !root.getAttribute("xml:lang")) root.lang = language;
+        markAlignment(contents.document, contents.window);
       });
       rendition.hooks.content.register((contents: Contents) => {
         contents.document.addEventListener("selectionchange", () => {
@@ -639,6 +653,24 @@ export function EpubReader({
                   aria-pressed={settings.font === f}
                 >
                   {FONT_LABELS[f]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className={label}>Alineación</p>
+            <div className="grid grid-cols-2 gap-2">
+              {(Object.keys(ALIGN_LABELS) as EpubAlign[]).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => updateSettings({ align: a })}
+                  className={option}
+                  style={optionStyle(settings.align === a)}
+                  aria-pressed={settings.align === a}
+                >
+                  {ALIGN_LABELS[a]}
                 </button>
               ))}
             </div>

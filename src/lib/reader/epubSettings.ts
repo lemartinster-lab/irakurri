@@ -4,6 +4,7 @@
 
 export type EpubTheme = "claro" | "sepia" | "oscuro";
 export type EpubFont = "serif" | "sans";
+export type EpubAlign = "izquierda" | "justificado";
 
 export interface EpubSettings {
   theme: EpubTheme;
@@ -12,6 +13,8 @@ export interface EpubSettings {
   fontSize: number;
   /** Interlineado */
   lineHeight: number;
+  /** Alineación del texto corriente (lo centrado en el libro se respeta) */
+  align: EpubAlign;
 }
 
 export const DEFAULT_EPUB_SETTINGS: EpubSettings = {
@@ -19,6 +22,7 @@ export const DEFAULT_EPUB_SETTINGS: EpubSettings = {
   font: "serif",
   fontSize: 100,
   lineHeight: 1.5,
+  align: "izquierda",
 };
 
 export const FONT_SIZE_MIN = 70;
@@ -39,6 +43,8 @@ export const THEME_COLORS: Record<EpubTheme, { background: string; text: string;
 
 export const FONT_LABELS: Record<EpubFont, string> = { serif: "Clásica", sans: "Moderna" };
 
+export const ALIGN_LABELS: Record<EpubAlign, string> = { izquierda: "Izquierda", justificado: "Justificado" };
+
 export const FONT_STACKS: Record<EpubFont, string> = {
   serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
   sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
@@ -49,6 +55,30 @@ export const HEADING_SCALE = { h1: 1.6, h2: 1.4, h3: 1.2, h4: 1.1, h5: 1, h6: 1 
 
 /** Elementos de texto corriente: siempre heredan el tamaño elegido por el lector. */
 const TEXT_ELEMENTS = "p, li, span, div, blockquote, td, th, dd, dt, a, em, strong, b, i, u, font, section, article";
+
+/** Marca que se pone en los elementos cuya alineación controla el lector. */
+export const ALIGN_ATTR = "data-irk-align";
+
+/**
+ * Decide si el lector controla la alineación de un elemento a partir de la que trae el libro.
+ * Lo centrado o alineado a la derecha (versos, firmas, títulos centrados) no se toca.
+ */
+export function alignMark(tag: string, textAlign: string): "texto" | "titulo" | null {
+  if (!["justify", "start", "left", "-webkit-auto"].includes(textAlign)) return null;
+  const t = tag.toLowerCase();
+  if (/^h[1-6]$/.test(t)) return "titulo"; // un título justificado también deja huecos
+  if (textAlign === "justify" || ["p", "li", "blockquote", "dd"].includes(t)) return "texto";
+  return null;
+}
+
+/** Marca los elementos de un capítulo recién cargado, según los estilos del propio libro. */
+export function markAlignment(doc: Document, win: Window) {
+  // Primero se mide todo y después se marca: marcar cambia la alineación que heredan los hijos
+  const marks = Array.from(doc.querySelectorAll("body, body *")).map(
+    (el) => [el, alignMark(el.tagName, win.getComputedStyle(el).textAlign)] as const,
+  );
+  for (const [el, mark] of marks) if (mark) el.setAttribute(ALIGN_ATTR, mark);
+}
 
 /**
  * Reglas CSS que se inyectan en el libro según los ajustes.
@@ -76,6 +106,14 @@ export function buildThemeRules(s: EpubSettings): Record<string, Record<string, 
       "font-size": "inherit !important",
     },
     a: { color: `${c.link} !important` },
+    // Con letra grande caben pocas palabras por línea y justificar deja huecos enormes
+    [`[${ALIGN_ATTR}="texto"]`]: {
+      "text-align": `${s.align === "justificado" ? "justify" : "start"} !important`,
+      "-webkit-hyphens": "auto !important",
+      hyphens: "auto !important",
+      "hyphenate-limit-chars": "6 3 3",
+    },
+    [`[${ALIGN_ATTR}="titulo"]`]: { "text-align": "start !important" },
   };
   for (const [tag, scale] of Object.entries(HEADING_SCALE)) {
     rules[tag] = {
@@ -117,6 +155,7 @@ export function parseSettings(raw: string | null | undefined): EpubSettings {
       typeof data.lineHeight === "number" && (LINE_HEIGHTS as readonly number[]).includes(data.lineHeight)
         ? data.lineHeight
         : d.lineHeight,
+    align: data.align === "izquierda" || data.align === "justificado" ? data.align : d.align,
   };
 }
 
