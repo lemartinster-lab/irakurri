@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { RECOVERY_SCRIPT } from "@/lib/recovery";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -23,6 +24,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="es">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: RECOVERY_SCRIPT }} />
+      </head>
       <body className="antialiased">
         {children}
         <UpdateBanner />

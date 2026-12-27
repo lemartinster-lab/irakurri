@@ -16,9 +16,9 @@ export interface Book {
   lastOpenedAt?: number;
   /** Progreso de lectura entre 0 y 1 */
   progress: number;
-  /** Posición guardada: número de página (PDF) o CFI (EPUB) */
+  /** Posición en la ficha; la más reciente la da withPosition(). Número de página (PDF) o CFI (EPUB) */
   location?: string;
-  /** EPUB: mapa de posiciones calculado una vez (es lento) y reutilizado al reabrir */
+  /** EPUB: mapa de posiciones de versiones anteriores; los nuevos van en reader/epubMaps */
   epubLocations?: string;
 }
 

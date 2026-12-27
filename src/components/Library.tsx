@@ -6,7 +6,8 @@ import { lastBackupAt, needsReminder, snoozeReminder } from "@/lib/backup/backup
 import { db, deleteBook, sortBooks } from "@/lib/db";
 import { formatSize } from "@/lib/format";
 import { importFiles } from "@/lib/import";
-import { applyPendingPositions } from "@/lib/reader/pendingPosition";
+import { deleteEpubMap } from "@/lib/reader/epubMaps";
+import { forgetPosition, withPosition } from "@/lib/reader/position";
 import { APP_VERSION } from "@/lib/version";
 import { isStandalone, onLaunchFiles, requestPersistentStorage, type BeforeInstallPromptEvent } from "@/lib/pwa";
 import type { Book } from "@/lib/types";
@@ -14,7 +15,12 @@ import { BackupPanel } from "./BackupPanel";
 import { BookCard } from "./BookCard";
 
 export function Library() {
-  const books = useLiveQuery(async () => sortBooks(await db.books.toArray()), []);
+  // Las posiciones no están en la base de datos: se releen al volver a la biblioteca
+  const [positionsRead, setPositionsRead] = useState(0);
+  const books = useLiveQuery(
+    async () => sortBooks((await db.books.toArray()).map((b) => withPosition(b))),
+    [positionsRead],
+  );
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -56,8 +62,16 @@ export function Library() {
     }
   }, []);
 
-  // Recuperar la última página si se salió del libro antes de que terminara de guardarse
-  useEffect(() => void applyPendingPositions(), []);
+  useEffect(() => {
+    const reread = () => setPositionsRead((n) => n + 1);
+    const onPageShow = (e: PageTransitionEvent) => e.persisted && reread();
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("storage", reread);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("storage", reread);
+    };
+  }, []);
 
   // Ofrecer "Instalar" cuando el navegador lo permite, y abrir archivos con "Abrir con… Irakurri"
   useEffect(() => {
@@ -85,6 +99,8 @@ export function Library() {
   const handleDelete = useCallback(async (book: Book) => {
     if (window.confirm(`¿Eliminar «${book.title}» de la biblioteca?`)) {
       await deleteBook(book.id);
+      forgetPosition(book.id);
+      void deleteEpubMap(book.id);
     }
   }, []);
 

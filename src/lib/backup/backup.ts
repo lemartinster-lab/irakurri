@@ -1,7 +1,7 @@
 import { HIGHLIGHT_COLORS } from "../annotations";
 import { db as defaultDb, type IrakurriDB } from "../db";
 import { findExisting } from "../import";
-import { applyPendingPositions } from "../reader/pendingPosition";
+import { savePosition, withPosition } from "../reader/position";
 import type { Annotation, Book, BookFormat, HighlightColor, NormRect } from "../types";
 import { createZip, openZip, ZipError, type ZipEntry, type ZipInput } from "./zip";
 
@@ -65,7 +65,6 @@ export async function createBackup({
   date?: Date;
   onProgress?: (done: number, total: number) => void;
 } = {}): Promise<Blob> {
-  await applyPendingPositions(database, storage);
   const [books, annotations] = await database.transaction("r", database.books, database.annotations, () =>
     Promise.all([database.books.toArray(), database.annotations.toArray()]),
   );
@@ -73,7 +72,7 @@ export async function createBackup({
   const used = new Set<string>();
   const files: ZipInput[] = [];
   const stored = books.map((book): StoredBook => {
-    const { file, cover, size: _size, ...info } = book;
+    const { file, cover, size: _size, ...info } = withPosition(book, storage);
     void _size;
     const path = bookPath(book, used);
     files.push({ name: path, data: file });
@@ -231,11 +230,10 @@ export async function restoreBackup(
     onProgress,
   }: { database?: IrakurriDB; storage?: Storage; onProgress?: (done: number, total: number) => void } = {},
 ): Promise<RestoreResult> {
-  await applyPendingPositions(database, storage);
   const { manifest, entries } = backup;
 
   const toAdd: Book[] = [];
-  const toMerge: { id: string; from: StoredBook }[] = [];
+  const toMerge: { local: Book; from: StoredBook }[] = [];
   /** id del libro en la copia → id en este dispositivo */
   const idMap = new Map<string, string>();
 
@@ -244,7 +242,7 @@ export async function restoreBackup(
     const local = (await database.books.get(stored.id)) ?? (await findExisting(file, stored.format, database));
     if (local) {
       idMap.set(stored.id, local.id);
-      toMerge.push({ id: local.id, from: stored });
+      toMerge.push({ local: withPosition(local, storage), from: stored });
     } else {
       idMap.set(stored.id, stored.id);
       const cover = stored.cover ? await entries.get(stored.cover)?.read("image/jpeg") : undefined;
@@ -256,18 +254,6 @@ export async function restoreBackup(
   let addedNotes = 0;
   await database.transaction("rw", database.books, database.annotations, async () => {
     await database.books.bulkPut(toAdd);
-
-    for (const { id, from } of toMerge) {
-      const local = await database.books.get(id);
-      // Vale el progreso del dispositivo donde se abrió el libro más recientemente
-      if (local && from.location && (from.lastOpenedAt ?? 0) > (local.lastOpenedAt ?? 0)) {
-        await database.books.update(id, {
-          progress: from.progress,
-          location: from.location,
-          lastOpenedAt: from.lastOpenedAt,
-        });
-      }
-    }
 
     const local = await database.annotations.toArray();
     const known = new Set(local.map((a) => a.id));
@@ -286,6 +272,13 @@ export async function restoreBackup(
       addedNotes++;
     }
   });
+
+  // Vale el progreso del dispositivo donde se abrió el libro más recientemente
+  for (const { local, from } of toMerge) {
+    if (from.location && (from.lastOpenedAt ?? 0) > (local.lastOpenedAt ?? 0)) {
+      savePosition(local.id, from.progress, from.location, from.lastOpenedAt, storage);
+    }
+  }
 
   // Los ajustes solo se recuperan si en este dispositivo aún no se han elegido
   try {

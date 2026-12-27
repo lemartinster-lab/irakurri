@@ -63,25 +63,3 @@ export async function updateBookInfo(
   if (!updated) throw new Error("El libro ya no está en la biblioteca.");
   return { title, author };
 }
-
-/** Registra la apertura para que el libro suba al principio de la biblioteca. */
-export async function markOpened(id: string, database: IrakurriDB = db): Promise<void> {
-  await database.books.update(id, { lastOpenedAt: Date.now() });
-}
-
-export async function saveEpubLocations(id: string, locations: string, database: IrakurriDB = db): Promise<void> {
-  await database.books.update(id, { epubLocations: locations });
-}
-
-export async function saveProgress(
-  id: string,
-  progress: number,
-  location: string,
-  database: IrakurriDB = db,
-): Promise<void> {
-  await database.books.update(id, {
-    progress: Math.min(1, Math.max(0, progress)),
-    location,
-    lastOpenedAt: Date.now(),
-  });
-}
