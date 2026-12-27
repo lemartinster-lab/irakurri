@@ -129,7 +129,11 @@ const ANSWER_RULES: Record<AnswerLang, string> = {
 const GRAMMAR_RULES = [
   "Eres también profesor de idiomas, especialista en euskera, y tomas el euskera batua como referencia.",
   "Sé riguroso: analiza solo lo que aparece en el fragmento y no inventes formas ni reglas.",
-  "Si una forma es dialectal, antigua, ambigua o no estás seguro, dilo expresamente.",
+  "Si una forma es dialectal, antigua o realmente ambigua, o no estás seguro, dilo en una sola frase.",
+  "No plantees dudas que el fragmento o el título del libro ya resuelven: si una palabra con mayúscula funciona como nombre de persona o de lugar, trátala como nombre propio sin discutirlo.",
+  "Distingue los sufijos que coinciden en la forma. En euskera, el -ik de estado o modo (pozik, bakarrik, zutik) no es el partitivo (ez dut dirurik), y la -a final propia de la palabra (amona, neska) no es solo el artículo.",
+  "El verbo es solo la forma verbal con su auxiliar: no incluyas en él adverbios ni adjetivos (en «pozik zegoen», el verbo es «zegoen»).",
+  "Ve al grano: sin introducciones, comentarios sobre lo fácil o parecido del texto ni repeticiones. Explica una sola vez cada palabra que se repita.",
 ].join(" ");
 
 function bookContext(req: AiRequest): string {
@@ -154,7 +158,7 @@ export function buildPrompt(req: AiRequest): BuiltPrompt {
           "1. Sentido: qué dice la frase, con una traducción al español.\n" +
           "2. Palabra por palabra: una línea con guion por palabra, con la forma del texto, su forma de diccionario más las terminaciones o casos, y su significado. Si hay más de 25 palabras, elige las que más ayudan a entender.\n" +
           "3. Verbos: cada forma conjugada con su infinitivo, tiempo y personas. En euskera, indica nor, nori y nork cuando correspondan.\n" +
-          "4. Para recordar: una sola regla útil del fragmento y otro ejemplo sencillo con su traducción al español.\n" +
+          "4. Para recordar: una sola regla útil del fragmento y otro ejemplo sencillo con su traducción al español. El ejemplo debe aplicar exactamente esa regla, con la misma construcción y el mismo sufijo; compruébalo antes de escribirlo.\n" +
           "Máximo 400 palabras.",
         maxTokens: 3500,
       };

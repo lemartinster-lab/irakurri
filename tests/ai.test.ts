@@ -92,6 +92,15 @@ describe("gramática e idioma de respuesta", () => {
     const { system, user } = buildPrompt(req);
     for (const part of ["Sentido", "Palabra por palabra", "Verbos", "Para recordar"]) expect(user).toContain(part);
     expect(system).toContain("no estás seguro");
+    expect(user).toContain("aplicar exactamente esa regla");
+  });
+
+  it("corrige los fallos vistos en respuestas reales, solo en gramática", () => {
+    const { system } = buildPrompt(req);
+    for (const rule of ["nombre propio sin discutirlo", "no es el partitivo", "el verbo es «zegoen»", "Ve al grano"]) {
+      expect(system).toContain(rule);
+      expect(buildPrompt({ action: "explicar", text: "x" }).system).not.toContain(rule);
+    }
   });
 });
 
