@@ -1,7 +1,7 @@
 /**
  * Sonido de lluvia creado por la propia app: sin descargas, sin derechos y sin conexión.
  *
- * Son tres capas: un siseo continuo (ruido filtrado), un fondo grave y miles de gotas sueltas.
+ * Son tres capas: un siseo continuo (ruido filtrado), un fondo grave y gotas sueltas.
  * El resultado se repite en bucle, así que el final tiene que enlazar con el principio.
  */
 
@@ -18,8 +18,8 @@ function randomFrom(seed: number): () => number {
 }
 
 /** Volumen medio (RMS) del sonido: de fondo, por debajo de la voz o la música. */
-export const RAIN_LEVEL = 0.07;
-const DROPS_PER_SECOND = 90;
+export const RAIN_LEVEL = 0.03;
+const DROPS_PER_SECOND = 28;
 
 /** Un canal de lluvia, preparado para repetirse sin que se note el corte. */
 export function rainSamples(seconds: number, sampleRate: number, seed = 1): Float32Array<ArrayBuffer> {
@@ -30,7 +30,7 @@ export function rainSamples(seconds: number, sampleRate: number, seed = 1): Floa
   const raw = new Float32Array(length + fade);
 
   const coefficient = (hz: number) => 1 - Math.exp((-2 * Math.PI * hz) / sampleRate);
-  const [kTop, kTop2, kFloor, kDeep] = [coefficient(2600), coefficient(4500), coefficient(300), coefficient(220)];
+  const [kTop, kTop2, kFloor, kDeep] = [coefficient(1500), coefficient(3000), coefficient(250), coefficient(200)];
   let top = 0;
   let top2 = 0;
   let floor = 0;
@@ -54,20 +54,20 @@ export function rainSamples(seconds: number, sampleRate: number, seed = 1): Floa
     }
     // La lluvia arrecia y afloja; ciclos enteros para que el bucle encaje
     const turn = (2 * Math.PI * i) / length;
-    out[i] = v * (1 + 0.12 * Math.sin(turn) + 0.08 * Math.sin(3 * turn + 1));
+    out[i] = v * (1 + 0.08 * Math.sin(turn) + 0.05 * Math.sin(3 * turn + 1));
   }
 
   // Gotas: golpes muy breves; las del final continúan al principio
   const drops = Math.round(seconds * DROPS_PER_SECOND);
   for (let d = 0; d < drops; d++) {
     const start = Math.floor(random() * length);
-    const hz = 900 + 3300 * random() ** 1.5;
+    const hz = 700 + 2300 * random() ** 1.5;
     const decay = sampleRate * (0.002 + 0.006 * random());
     // Casi todas suaves y unas pocas más cercanas
-    const strength = 0.02 + 0.22 * random() ** 6;
+    const strength = 0.015 + 0.09 * random() ** 4;
     const size = Math.floor(decay * 6);
     for (let j = 0; j < size; j++) {
-      out[(start + j) % length] += strength * Math.min(1, j / 12) * Math.exp(-j / decay) * Math.sin((2 * Math.PI * hz * j) / sampleRate);
+      out[(start + j) % length] += strength * Math.min(1, j / 40) * Math.exp(-j / decay) * Math.sin((2 * Math.PI * hz * j) / sampleRate);
     }
   }
 
